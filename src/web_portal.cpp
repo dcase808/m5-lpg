@@ -5,7 +5,6 @@
 #include <Arduino.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
-#include <esp_system.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,8 +14,6 @@
 #include <M5Cardputer.h>
 #endif
 
-static constexpr char SESSION_COOKIE_NAME[] = "ft_sid";
-
 WebPortal::WebPortal()
     : settings_(nullptr),
       obd_(nullptr),
@@ -24,10 +21,7 @@ WebPortal::WebPortal()
       server_(80),
       running_(false),
       mdnsStarted_(false),
-      onSettingsChanged_(nullptr),
-      nextSessionSlot_(0) {
-    memset(sessions_, 0, sizeof(sessions_));
-}
+      onSettingsChanged_(nullptr) {}
 
 bool WebPortal::begin(AppSettings& settings, CanObd& obd, DataLogger& logger) {
     settings_ = &settings;
@@ -47,8 +41,8 @@ bool WebPortal::begin(AppSettings& settings, CanObd& obd, DataLogger& logger) {
     IPAddress mask(255, 255, 255, 0);
     WiFi.softAPConfig(ip, ip, mask);
 
-    const char* pass = (strlen(settings_->apPass) >= 8) ? settings_->apPass : nullptr;
-    if (!WiFi.softAP(settings_->apSsid, pass, 1, 0, 4)) {
+    // Open WiFi AP (no password required)
+    if (!WiFi.softAP(settings_->apSsid, nullptr, 1, 0, 4)) {
         return false;
     }
 
@@ -61,8 +55,6 @@ bool WebPortal::begin(AppSettings& settings, CanObd& obd, DataLogger& logger) {
         MDNS.addService("http", "tcp", 80);
     }
 
-    const char* headerKeys[] = {"Cookie"};
-    server_.collectHeaders(headerKeys, 1);
     registerRoutes();
     server_.begin();
 
@@ -104,9 +96,6 @@ void WebPortal::registerRoutes() {
     server_.on("/ncsi.txt", HTTP_GET, [this]() { handleCaptiveRedirect(); });
     server_.on("/fwlink", HTTP_GET, [this]() { handleCaptiveRedirect(); });
 
-    server_.on("/api/auth", HTTP_GET, [this]() { handleAuthCheck(); });
-    server_.on("/api/login", HTTP_POST, [this]() { handleLogin(); });
-    server_.on("/api/logout", HTTP_POST, [this]() { handleLogout(); });
     server_.on("/api/time", HTTP_POST, [this]() { handleTimeSync(); });
     server_.on("/api/live", HTTP_GET, [this]() { handleLive(); });
     server_.on("/api/history", HTTP_GET, [this]() { handleHistory(); });
@@ -129,53 +118,6 @@ void WebPortal::registerRoutes() {
             handleCaptiveRedirect();
         }
     });
-}
-
-bool WebPortal::isAuthenticated() {
-    if (!settings_ || !settings_->authEnabled) {
-        return true;
-    }
-    if (!server_.hasHeader("Cookie")) {
-        return false;
-    }
-    String cookieHdr = server_.header("Cookie");
-    char tok[48];
-    if (!fuel::extractCookieValue(cookieHdr.c_str(), SESSION_COOKIE_NAME, tok, sizeof(tok))) {
-        return false;
-    }
-    for (size_t i = 0; i < MAX_SESSIONS; ++i) {
-        if (sessions_[i][0] != '\0' && fuel::constantTimeEquals(sessions_[i], tok)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void WebPortal::issueSessionToken(char* tokenOut, size_t outSize) {
-    if (outSize < 33) return;
-    uint32_t r0 = esp_random();
-    uint32_t r1 = esp_random();
-    uint32_t r2 = esp_random();
-    uint32_t r3 = esp_random();
-    snprintf(tokenOut, outSize, "%08lx%08lx%08lx%08lx",
-             static_cast<unsigned long>(r0), static_cast<unsigned long>(r1),
-             static_cast<unsigned long>(r2), static_cast<unsigned long>(r3));
-
-    strncpy(sessions_[nextSessionSlot_], tokenOut, 32);
-    sessions_[nextSessionSlot_][32] = '\0';
-    nextSessionSlot_ = (nextSessionSlot_ + 1) % MAX_SESSIONS;
-}
-
-void WebPortal::revokeCurrentSession() {
-    if (!server_.hasHeader("Cookie")) return;
-    String cookieHdr = server_.header("Cookie");
-    char tok[48];
-    if (!fuel::extractCookieValue(cookieHdr.c_str(), SESSION_COOKIE_NAME, tok, sizeof(tok))) return;
-    for (size_t i = 0; i < MAX_SESSIONS; ++i) {
-        if (sessions_[i][0] != '\0' && fuel::constantTimeEquals(sessions_[i], tok)) {
-            sessions_[i][0] = '\0';
-        }
-    }
 }
 
 void WebPortal::sendJsonEscaped(String& dst, const char* s) {
@@ -205,49 +147,7 @@ void WebPortal::handleCaptiveRedirect() {
     server_.send(302, "text/plain", "");
 }
 
-void WebPortal::handleAuthCheck() {
-    char buf[128];
-    snprintf(buf, sizeof(buf),
-             "{\"authEnabled\":%s,\"authenticated\":%s,\"fw\":\"%s\"}",
-             settings_->authEnabled ? "true" : "false",
-             isAuthenticated() ? "true" : "false",
-             FW_VERSION);
-    server_.sendHeader("Cache-Control", "no-store");
-    server_.send(200, "application/json", buf);
-}
-
-void WebPortal::handleLogin() {
-    String user = server_.arg("user");
-    String pass = server_.arg("pass");
-    bool ok = fuel::constantTimeEquals(user.c_str(), settings_->webUser) &&
-              fuel::constantTimeEquals(pass.c_str(), settings_->webPass);
-    if (!ok) {
-        server_.send(401, "text/plain", "Bledne dane logowania");
-        return;
-    }
-
-    char token[33];
-    issueSessionToken(token, sizeof(token));
-    char cookie[112];
-    snprintf(cookie, sizeof(cookie),
-             "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400",
-             SESSION_COOKIE_NAME, token);
-    server_.sendHeader("Set-Cookie", cookie);
-    server_.send(200, "application/json", "{\"ok\":true}");
-}
-
-void WebPortal::handleLogout() {
-    revokeCurrentSession();
-    char cookie[96];
-    snprintf(cookie, sizeof(cookie),
-             "%s=deleted; Path=/; HttpOnly; Max-Age=0",
-             SESSION_COOKIE_NAME);
-    server_.sendHeader("Set-Cookie", cookie);
-    server_.send(200, "application/json", "{\"ok\":true}");
-}
-
 void WebPortal::handleTimeSync() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     String ep = server_.arg("epoch");
     if (ep.length() >= 10) {
         uint64_t sec = strtoull(ep.c_str(), nullptr, 10);
@@ -257,8 +157,6 @@ void WebPortal::handleTimeSync() {
 }
 
 void WebPortal::handleLive() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     const fuel::TelemetryData& d = obd_->data();
     fuel::MixtureAssessment m    = fuel::classifyMixture(d, settings_->okThresholdPct, settings_->warnThresholdPct);
     uint32_t now                 = millis();
@@ -338,8 +236,6 @@ void WebPortal::handleLive() {
 }
 
 void WebPortal::handleHistory() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     const fuel::HistoryRing& ring = logger_->history();
     size_t n = ring.count();
 
@@ -367,8 +263,6 @@ void WebPortal::handleHistory() {
 }
 
 void WebPortal::handleHeatmap() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     const fuel::SessionStats& st = logger_->stats();
     auto appendMap = [&](String& out, const fuel::HeatmapCell map[fuel::HEATMAP_RPM_BINS][fuel::HEATMAP_MAP_BINS]) {
         out += "[";
@@ -403,40 +297,33 @@ void WebPortal::handleHeatmap() {
 }
 
 void WebPortal::handleFuelMode() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     String m = server_.arg("mode");
     obd_->setFuelMode(m.equalsIgnoreCase("PB") ? fuel::FUEL_PB : fuel::FUEL_LPG);
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
 void WebPortal::handleDemoMode() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     bool en = (server_.arg("enabled") == "1" || server_.arg("enabled") == "true");
     obd_->setDemoMode(en);
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
 void WebPortal::handleLogStart() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     bool ok = logger_->startSession();
     server_.send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
 void WebPortal::handleLogStop() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     logger_->stopSession();
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
 void WebPortal::handleStatsReset() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     logger_->resetStats();
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
 void WebPortal::handleFilesList() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     auto files = logger_->listFiles();
     String j;
     j.reserve(files.size() * 96 + 128);
@@ -463,8 +350,6 @@ void WebPortal::handleFilesList() {
 }
 
 void WebPortal::handleFileDownload() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     String rawName = server_.arg("name");
     char safe[65];
     if (!fuel::sanitizeLogFilename(rawName.c_str(), safe, sizeof(safe))) {
@@ -489,7 +374,6 @@ void WebPortal::handleFileDownload() {
 }
 
 void WebPortal::handleFileDelete() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
     String rawName = server_.arg("name");
     char err[64] = {0};
     if (!logger_->deleteFile(rawName.c_str(), err, sizeof(err))) {
@@ -500,14 +384,12 @@ void WebPortal::handleFileDelete() {
 }
 
 void WebPortal::handleSettingsGet() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     String j;
-    j.reserve(384);
-    char num[160];
+    j.reserve(256);
+    char num[192];
     snprintf(num, sizeof(num),
              "{\"canBaud\":%u,\"canId\":%u,\"swapPins\":%s,\"okThr\":%.1f,\"warnThr\":%.1f,"
-             "\"logMs\":%u,\"autoLog\":%s,\"buzzer\":%s,\"authEn\":%s,\"ssid\":\"",
+             "\"logMs\":%u,\"autoLog\":%s,\"buzzer\":%s,\"ssid\":\"",
              static_cast<unsigned>(settings_->canBaudMode),
              static_cast<unsigned>(settings_->canIdMode),
              settings_->swapCanPins ? "true" : "false",
@@ -515,14 +397,9 @@ void WebPortal::handleSettingsGet() {
              static_cast<double>(settings_->warnThresholdPct),
              static_cast<unsigned>(settings_->logIntervalMs),
              settings_->autoLog ? "true" : "false",
-             settings_->buzzerAlert ? "true" : "false",
-             settings_->authEnabled ? "true" : "false");
+             settings_->buzzerAlert ? "true" : "false");
     j += num;
     sendJsonEscaped(j, settings_->apSsid);
-    j += "\",\"apPass\":\"";
-    sendJsonEscaped(j, settings_->apPass);
-    j += "\",\"webUser\":\"";
-    sendJsonEscaped(j, settings_->webUser);
     j += "\"}";
 
     server_.sendHeader("Cache-Control", "no-store");
@@ -530,8 +407,6 @@ void WebPortal::handleSettingsGet() {
 }
 
 void WebPortal::handleSettingsPost() {
-    if (!isAuthenticated()) { server_.send(401, "text/plain", "Unauthorized"); return; }
-
     AppSettings next = *settings_;
     bool canChanged  = false;
     bool wifiChanged = false;
@@ -553,7 +428,6 @@ void WebPortal::handleSettingsPost() {
     if (server_.hasArg("logMs"))   next.logIntervalMs    = static_cast<uint16_t>(server_.arg("logMs").toInt());
     if (server_.hasArg("autoLog")) next.autoLog          = (server_.arg("autoLog") == "1");
     if (server_.hasArg("buzzer"))  next.buzzerAlert      = (server_.arg("buzzer") == "1");
-    if (server_.hasArg("authEn"))  next.authEnabled      = (server_.arg("authEn") == "1");
 
     if (server_.hasArg("ssid")) {
         String s = server_.arg("ssid");
@@ -564,39 +438,13 @@ void WebPortal::handleSettingsPost() {
             wifiChanged = true;
         }
     }
-    if (server_.hasArg("apPass")) {
-        String p = server_.arg("apPass");
-        if ((p.length() == 0 || p.length() >= 8) && strcmp(p.c_str(), next.apPass) != 0) {
-            strncpy(next.apPass, p.c_str(), sizeof(next.apPass) - 1);
-            next.apPass[sizeof(next.apPass) - 1] = '\0';
-            wifiChanged = true;
-        } else if (p.length() > 0 && p.length() < 8) {
-            server_.send(400, "text/plain", "Haslo WiFi musi miec min. 8 znakow!");
-            return;
-        }
-    }
-    if (server_.hasArg("webUser")) {
-        String u = server_.arg("webUser");
-        u.trim();
-        if (u.length() > 0) {
-            strncpy(next.webUser, u.c_str(), sizeof(next.webUser) - 1);
-            next.webUser[sizeof(next.webUser) - 1] = '\0';
-        }
-    }
-    if (server_.hasArg("webPass")) {
-        String wp = server_.arg("webPass");
-        if (wp.length() > 0) {
-            strncpy(next.webPass, wp.c_str(), sizeof(next.webPass) - 1);
-            next.webPass[sizeof(next.webPass) - 1] = '\0';
-        }
-    }
 
     SettingsStore::clamp(next);
     *settings_ = next;
     SettingsStore::save(*settings_);
 
     if (wifiChanged) {
-        server_.send(200, "text/plain", "Zapisano! Zrestartuj Cardputer aby zastosowac nowe WiFi.");
+        server_.send(200, "text/plain", "Zapisano! Zrestartuj Cardputer aby zastosowac nowa nazwe WiFi.");
     } else {
         server_.send(200, "text/plain", "Zapisano i zastosowano ustawienia!");
     }

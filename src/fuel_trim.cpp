@@ -401,48 +401,4 @@ bool sanitizeLogFilename(const char* rawName, char* outName, size_t outSize) {
     return true;
 }
 
-bool constantTimeEquals(const char* a, const char* b) {
-    if (!a || !b) return false;
-    size_t la = strlen(a);
-    size_t lb = strlen(b);
-    size_t maxLen = (la > lb) ? la : lb;
-    uint8_t diff = static_cast<uint8_t>(la ^ lb);
-    for (size_t i = 0; i < maxLen; ++i) {
-        uint8_t ca = (i < la) ? static_cast<uint8_t>(a[i]) : 0;
-        uint8_t cb = (i < lb) ? static_cast<uint8_t>(b[i]) : 0;
-        diff |= static_cast<uint8_t>(ca ^ cb);
-    }
-    return diff == 0;
-}
-
-bool extractCookieValue(const char* cookieHeader, const char* name, char* out, size_t outSize) {
-    if (!cookieHeader || !name || !out || outSize == 0) return false;
-    out[0] = '\0';
-    size_t nameLen = strlen(name);
-    if (nameLen == 0) return false;
-
-    const char* p = cookieHeader;
-    while (*p) {
-        while (*p == ' ' || *p == ';' || *p == '\t') ++p;
-        if (!*p) break;
-
-        if (strncmp(p, name, nameLen) == 0 && p[nameLen] == '=') {
-            p += nameLen + 1;
-            size_t i = 0;
-            while (*p && *p != ';' && *p != '\r' && *p != '\n') {
-                if (i + 1 < outSize) {
-                    out[i++] = *p;
-                }
-                ++p;
-            }
-            while (i > 0 && (out[i - 1] == ' ' || out[i - 1] == '\t')) --i;
-            out[i] = '\0';
-            return i > 0;
-        }
-
-        while (*p && *p != ';') ++p;
-    }
-    return false;
-}
-
 } // namespace fuel

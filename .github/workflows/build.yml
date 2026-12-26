@@ -1,0 +1,94 @@
+name: Build Firmware (.bin)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run C++ core unit tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iinclude src/obd_protocol.cpp src/fuel_trim.cpp test/test_core.cpp -o /tmp/test_runner
+          /tmp/test_runner
+
+      - name: Check embedded Web UI JavaScript syntax
+        run: |
+          python3 -c '
+          import re, subprocess
+          src = open("include/web_ui.h", "r", encoding="utf-8").read()
+          js = re.search(r"<script>(.*?)</script>", src, re.S).group(1)
+          open("/tmp/ui_check.js", "w", encoding="utf-8").write(js)
+          subprocess.run(["node", "--check", "/tmp/ui_check.js"], check=True)
+          print("Web UI JS syntax OK")
+          '
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/cache
+            ~/.platformio/platforms
+            ~/.platformio/packages
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build M5Stack Cardputer-Adv firmware (.bin)
+        run: pio run -e m5cardputer_adv
+
+      - name: Collect .bin binaries
+        run: |
+          mkdir -p dist
+          cp .pio/build/m5cardputer_adv/firmware.bin dist/m5-lpg-cardputer-adv-app.bin
+          cp .pio/build/m5cardputer_adv/m5-lpg-merged.bin dist/m5-lpg-cardputer-adv-full-0x0.bin
+          ls -lh dist/
+          sha256sum dist/*.bin > dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: m5-lpg-cardputer-adv-bin
+          path: dist/*
+
+      - name: Publish Release with .bin files
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'Latest Build (main)' }}
+          make_latest: true
+          generate_release_notes: false
+          body: |
+            Automatyczny build firmware dla **M5Stack Cardputer-Adv + M5Stack CAN Unit (CA-IS3050G)** (Dodge Journey 3.6 ERB V6 + STAG 300-6 QMAX PLUS).
+
+            ### Ktory plik pobrac?
+            - **`m5-lpg-cardputer-adv-full-0x0.bin`** — pelny obraz (bootloader + tablica partycji + aplikacja). Wgrywaj od adresu **`0x0`** (np. przez [ESP Web Tool](https://esp.huhn.me/), M5Burner albo `esptool.py --chip esp32s3 write_flash 0x0 m5-lpg-cardputer-adv-full-0x0.bin`).
+            - **`m5-lpg-cardputer-adv-app.bin`** — sama aplikacja (dla **M5Launcher** z karty SD albo wgrywania pod adres `0x10000`).
+
+            Commit: `${{ github.sha }}`
+          files: |
+            dist/m5-lpg-cardputer-adv-full-0x0.bin
+            dist/m5-lpg-cardputer-adv-app.bin
+            dist/SHA256SUMS.txt

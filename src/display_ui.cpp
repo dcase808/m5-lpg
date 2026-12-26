@@ -317,20 +317,17 @@ void DisplayUi::drawPageWifiLog(const AppSettings& settings,
     canvas_.setTextSize(1);
     canvas_.setCursor(4, 21);
     canvas_.setTextColor(COL_RICH);
-    canvas_.print("WIFI AP & LOGOWANIE (TELEFON)");
+    canvas_.print("WIFI AP (OTWARTA - BEZ HASLA)");
 
     canvas_.setTextColor(COL_TEXT);
-    canvas_.setCursor(4, 34);
+    canvas_.setCursor(4, 36);
     canvas_.printf("SSID:  %s", settings.apSsid);
-    canvas_.setCursor(4, 45);
-    canvas_.printf("Haslo: %s", settings.apPass[0] ? settings.apPass : "(otwarta)");
-    canvas_.setCursor(4, 56);
+    canvas_.setCursor(4, 49);
     canvas_.printf("Adres: http://%s", portal.apIpString());
-    canvas_.setCursor(4, 67);
-    canvas_.printf("WWW:   %s / %s", settings.webUser,
-                   settings.authEnabled ? settings.webPass : "(bez logowania)");
+    canvas_.setCursor(4, 62);
+    canvas_.printf("lub:   http://%s.local", DEFAULT_MDNS_HOST);
 
-    canvas_.drawFastHLine(4, 80, SCREEN_W - 8, COL_BORDER);
+    canvas_.drawFastHLine(4, 78, SCREEN_W - 8, COL_BORDER);
 
     canvas_.setTextColor(COL_OK);
     canvas_.setCursor(4, 85);

@@ -21,24 +21,15 @@ public:
     uint8_t connectedClients() const;
     const char* apIpString() const { return "192.168.4.1"; }
 
-    // Set callback invoked when settings change via web UI (e.g., CAN reconfigure)
     using SettingsChangedCb = void (*)(bool canChanged, bool wifiChanged);
     void setSettingsChangedCallback(SettingsChangedCb cb) { onSettingsChanged_ = cb; }
 
 private:
-    static constexpr size_t MAX_SESSIONS = 4;
-
     void registerRoutes();
-    bool isAuthenticated();
-    void issueSessionToken(char* tokenOut, size_t outSize);
-    void revokeCurrentSession();
     void sendJsonEscaped(String& dst, const char* s);
 
     void handleRoot();
     void handleCaptiveRedirect();
-    void handleAuthCheck();
-    void handleLogin();
-    void handleLogout();
     void handleTimeSync();
     void handleLive();
     void handleHistory();
@@ -62,7 +53,4 @@ private:
     bool running_;
     bool mdnsStarted_;
     SettingsChangedCb onSettingsChanged_;
-
-    char sessions_[MAX_SESSIONS][33];
-    size_t nextSessionSlot_;
 };

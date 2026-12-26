@@ -8,3 +8,5 @@ build/
 *.elf
 *.o
 test_runner
+__pycache__/
+*.pyc

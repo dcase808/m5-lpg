@@ -90,28 +90,12 @@ nav.bnav button{padding:10px 4px;border:none;background:none;color:var(--mut);fo
 nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
 .tab{display:none}
 .tab.act{display:block}
-.overlay{position:fixed;inset:0;z-index:50;background:rgba(7,11,18,.96);display:flex;align-items:center;justify-content:center;padding:16px}
-.login-box{width:100%;max-width:340px;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:20px}
-.login-box h2{font-size:19px;margin-bottom:4px}
-.login-box p{font-size:13px;color:var(--mut);margin-bottom:14px}
-.err{color:#fca5a5;font-size:13px;margin:6px 0;min-height:18px}
 .hint{font-size:12px;color:var(--mut);background:var(--card2);border-left:3px solid #3b82f6;padding:8px 10px;border-radius:6px;margin-top:8px}
 .c-ok{color:#4ade80}.c-lean{color:#f87171}.c-rich{color:#60a5fa}.c-ol{color:#facc15}
 .hidden{display:none!important}
 </style>
 </head>
 <body>
-
-<div id="loginOv" class="overlay hidden">
-  <div class="login-box">
-    <h2>M5 FuelTrim • 3.6 ERB</h2>
-    <p>Zaloguj sie aby zobaczyc korekty na zywo i pobrac logi jazdy pod STAG 300-6 QMAX+</p>
-    <div class="form-row"><label>Uzytkownik</label><input id="lUser" autocomplete="username" value="admin"></div>
-    <div class="form-row"><label>Haslo</label><input id="lPass" type="password" autocomplete="current-password"></div>
-    <div id="lErr" class="err"></div>
-    <button class="btn pri" style="width:100%" onclick="doLogin()">Zaloguj</button>
-  </div>
-</div>
 
 <header>
   <div class="brand">
@@ -120,7 +104,6 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
   <div class="hdr-r">
     <span id="pEcu" class="pill">CAN...</span>
     <span id="pRec" class="pill">STOP</span>
-    <button id="btnOut" class="btn sm hidden" onclick="doLogout()">Wyloguj</button>
   </div>
 </header>
 
@@ -297,14 +280,8 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
   </div>
 
   <div class="card">
-    <h3>WiFi AP i logowanie z telefonu</h3>
+    <h3>Sieci WiFi (otwarta, bez hasla)</h3>
     <div class="form-row"><label>Nazwa sieci WiFi (SSID)</label><input id="cSsid" maxlength="32"></div>
-    <div class="form-row"><label>Haslo WiFi (min. 8 znakow)</label><input id="cApPass" maxlength="64"></div>
-    <label class="chk"><input type="checkbox" id="cAuth"> Wymagaj logowania w przegladarce</label>
-    <div class="grid3" style="grid-template-columns:1fr 1fr">
-      <div class="form-row"><label>Login WWW</label><input id="cUser" maxlength="24"></div>
-      <div class="form-row"><label>Haslo WWW</label><input id="cPass" maxlength="32"></div>
-    </div>
     <div id="cfgMsg" style="font-size:13px;margin:6px 0;min-height:18px"></div>
     <button class="btn pri" style="width:100%" onclick="saveSettings()">Zapisz ustawienia</button>
   </div>
@@ -322,7 +299,7 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
 <script>
 const RPM_LABELS=['<1000','1000-1800','1800-2600','2600-3500','3500-4500','>4500'];
 const MAP_LABELS=['<0.30','0.30-0.45','0.45-0.60','0.60-0.75','0.75-0.90','>0.90'];
-let S={authed:false,authEnabled:true,tab:'live',logging:false,demo:false,hmView:'lpg1',hmData:null,hist:[],anaRows:[],anaFilter:'ALL',anaHm:'b1',anaName:''};
+let S={tab:'live',logging:false,demo:false,hmView:'lpg1',hmData:null,hist:[],anaRows:[],anaFilter:'ALL',anaHm:'b1',anaName:''};
 
 function $(id){return document.getElementById(id);}
 function fmtSign(v,d=1){if(v===null||v===undefined||Number.isNaN(v))return '--';return (v>0?'+':'')+Number(v).toFixed(d)+'%';}
@@ -355,58 +332,12 @@ function showTab(name,btn){
 }
 
 async function api(url,opts){
-  const r=await fetch(url,opts);
-  if(r.status===401){
-    S.authed=false;
-    $('loginOv').classList.remove('hidden');
-    throw new Error('401');
-  }
-  return r;
+  return fetch(url,opts);
 }
 
 async function postForm(url,obj){
   const body=new URLSearchParams(obj).toString();
   return api(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
-}
-
-async function checkAuth(){
-  try{
-    const r=await fetch('/api/auth');
-    const j=await r.json();
-    S.authEnabled=!!j.authEnabled;
-    S.authed=!!j.authenticated||!S.authEnabled;
-    $('btnOut').classList.toggle('hidden',!S.authEnabled||!S.authed);
-    $('loginOv').classList.toggle('hidden',S.authed);
-    if(S.authed){
-      syncTime();
-      pollLive();
-      fetchHistory();
-    }
-  }catch(e){}
-}
-
-async function doLogin(){
-  $('lErr').textContent='';
-  try{
-    const r=await fetch('/api/login',{
-      method:'POST',
-      headers:{'Content-Type':'application/x-www-form-urlencoded'},
-      body:new URLSearchParams({user:$('lUser').value,pass:$('lPass').value}).toString()
-    });
-    if(!r.ok){$('lErr').textContent='Bledny login lub haslo';return;}
-    S.authed=true;
-    $('loginOv').classList.add('hidden');
-    $('btnOut').classList.remove('hidden');
-    syncTime();
-    pollLive();
-    fetchHistory();
-  }catch(e){$('lErr').textContent='Blad polaczenia z urzadzeniem';}
-}
-
-async function doLogout(){
-  try{await fetch('/api/logout',{method:'POST'});}catch(e){}
-  S.authed=false;
-  $('loginOv').classList.remove('hidden');
 }
 
 function syncTime(){
@@ -430,7 +361,6 @@ function trimToPctPos(v){
 }
 
 async function pollLive(){
-  if(!S.authed)return;
   try{
     const r=await api('/api/live');
     const d=await r.json();
@@ -498,7 +428,6 @@ async function pollLive(){
 }
 
 async function fetchHistory(){
-  if(!S.authed)return;
   try{
     const r=await api('/api/history');
     S.hist=await r.json();
@@ -587,7 +516,6 @@ function buildLiveGrid(view){
 }
 
 async function fetchHeatmap(){
-  if(!S.authed)return;
   try{
     const r=await api('/api/heatmap');
     S.hmData=await r.json();
@@ -642,7 +570,6 @@ async function toggleDemo(){await postForm('/api/demo',{enabled:S.demo?'0':'1'})
 async function resetStats(){await postForm('/api/stats/reset',{});fetchHeatmap();fetchHistory();}
 
 async function loadFiles(){
-  if(!S.authed)return;
   try{
     const r=await api('/api/files');
     const j=await r.json();
@@ -795,7 +722,6 @@ function exportAnalyzedStagCsv(){
 }
 
 async function loadSettings(){
-  if(!S.authed)return;
   try{
     const r=await api('/api/settings');
     const c=await r.json();
@@ -808,10 +734,6 @@ async function loadSettings(){
     $('cAutoLog').checked=!!c.autoLog;
     $('cBuz').checked=!!c.buzzer;
     $('cSsid').value=c.ssid;
-    $('cApPass').value=c.apPass;
-    $('cAuth').checked=!!c.authEn;
-    $('cUser').value=c.webUser;
-    $('cPass').value='';
     $('cfgMsg').textContent='';
   }catch(e){}
 }
@@ -823,20 +745,20 @@ async function saveSettings(){
       canBaud:$('cBaud').value,canId:$('cId').value,swapPins:$('cSwap').checked?'1':'0',
       okThr:$('cOk').value,warnThr:$('cWarn').value,logMs:$('cInt').value,
       autoLog:$('cAutoLog').checked?'1':'0',buzzer:$('cBuz').checked?'1':'0',
-      ssid:$('cSsid').value,apPass:$('cApPass').value,authEn:$('cAuth').checked?'1':'0',
-      webUser:$('cUser').value
+      ssid:$('cSsid').value
     };
-    if($('cPass').value.length>0)p.webPass=$('cPass').value;
     const r=await postForm('/api/settings',p);
     $('cfgMsg').textContent=await r.text();
     $('cfgMsg').style.color=r.ok?'#4ade80':'#f87171';
   }catch(e){$('cfgMsg').textContent='Blad zapisu';}
 }
 
-setInterval(()=>{if(S.authed)pollLive();},350);
-setInterval(()=>{if(S.authed&&S.tab==='live')fetchHistory();},1500);
-setInterval(()=>{if(S.authed&&S.tab==='map')fetchHeatmap();},2000);
-checkAuth();
+setInterval(()=>{pollLive();},350);
+setInterval(()=>{if(S.tab==='live')fetchHistory();},1500);
+setInterval(()=>{if(S.tab==='map')fetchHeatmap();},2000);
+syncTime();
+pollLive();
+fetchHistory();
 </script>
 </body>
 </html>

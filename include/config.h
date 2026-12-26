@@ -24,13 +24,10 @@ constexpr int PIN_SD_MOSI = 14;
 constexpr int PIN_SD_CS   = 12;
 
 // ============================================================================
-// Default Network & Authentication Settings
+// Default Network Settings (Open WiFi AP - no password / no web login)
 // ============================================================================
 
 constexpr char DEFAULT_AP_SSID[]   = "M5-FuelTrim";
-constexpr char DEFAULT_AP_PASS[]   = "12345678";
-constexpr char DEFAULT_WEB_USER[]  = "admin";
-constexpr char DEFAULT_WEB_PASS[]  = "fuel1234";
 constexpr char DEFAULT_MDNS_HOST[] = "fueltrim";
 constexpr char LOGS_DIR[]          = "/logs";
 
@@ -40,23 +37,19 @@ constexpr char LOGS_DIR[]          = "/logs";
 
 enum CanBaudMode : uint8_t {
     CAN_BAUD_AUTO = 0, // Auto-try 500 kbps -> 250 kbps
-    CAN_BAUD_500K = 1, // Standard OBD-II passenger cars (ISO 15765-4)
+    CAN_BAUD_500K = 1, // Standard OBD-II passenger cars (ISO 15765-4 / Dodge 3.6 ERB)
     CAN_BAUD_250K = 2, // Older cars / trucks / some Japanese & US ECUs
     CAN_BAUD_125K = 3  // Low-speed CAN
 };
 
 enum CanIdMode : uint8_t {
-    CAN_ID_AUTO  = 0, // Auto-try 11-bit (0x7DF) -> 29-bit (0x18DB33F1)
-    CAN_ID_11BIT = 1, // Standard 11-bit OBD-II
-    CAN_ID_29BIT = 2  // Extended 29-bit OBD-II (e.g. Honda, some newer ECUs)
+    CAN_ID_AUTO  = 0, // Auto-try 11-bit (0x7E0/0x7DF) -> 29-bit (0x18DB33F1)
+    CAN_ID_11BIT = 1, // Standard 11-bit OBD-II (Dodge 3.6 ERB)
+    CAN_ID_29BIT = 2  // Extended 29-bit OBD-II
 };
 
 struct AppSettings {
     char apSsid[33];
-    char apPass[65];
-    char webUser[25];
-    char webPass[33];
-    bool authEnabled;
     bool wifiEnabled;
 
     uint8_t canBaudMode; // CanBaudMode
@@ -68,26 +61,15 @@ struct AppSettings {
 
     uint16_t logIntervalMs; // CSV sample interval in ms (200, 500, 1000)
     bool autoLog;           // Automatically start logging when ECU/RPM active
-    bool buzzerAlert;       // Beep on critically lean condition (> warnThreshold + 5%)
+    bool buzzerAlert;       // Beep on critically lean condition
 };
 
 inline void setDefaultSettings(AppSettings& s) {
-    // Safe zero-init and bounded copies
     for (size_t i = 0; i < sizeof(s.apSsid); ++i) s.apSsid[i] = 0;
-    for (size_t i = 0; i < sizeof(s.apPass); ++i) s.apPass[i] = 0;
-    for (size_t i = 0; i < sizeof(s.webUser); ++i) s.webUser[i] = 0;
-    for (size_t i = 0; i < sizeof(s.webPass); ++i) s.webPass[i] = 0;
-
-    for (size_t i = 0; DEFAULT_AP_SSID[i] && i + 1 < sizeof(s.apSsid); ++i)
+    for (size_t i = 0; DEFAULT_AP_SSID[i] && i + 1 < sizeof(s.apSsid); ++i) {
         s.apSsid[i] = DEFAULT_AP_SSID[i];
-    for (size_t i = 0; DEFAULT_AP_PASS[i] && i + 1 < sizeof(s.apPass); ++i)
-        s.apPass[i] = DEFAULT_AP_PASS[i];
-    for (size_t i = 0; DEFAULT_WEB_USER[i] && i + 1 < sizeof(s.webUser); ++i)
-        s.webUser[i] = DEFAULT_WEB_USER[i];
-    for (size_t i = 0; DEFAULT_WEB_PASS[i] && i + 1 < sizeof(s.webPass); ++i)
-        s.webPass[i] = DEFAULT_WEB_PASS[i];
+    }
 
-    s.authEnabled      = true;
     s.wifiEnabled      = true;
     s.canBaudMode      = CAN_BAUD_AUTO;
     s.canIdMode        = CAN_ID_AUTO;

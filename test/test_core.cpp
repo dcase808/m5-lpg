@@ -208,16 +208,6 @@ static void testHeatmapAndCsvAndSecurity() {
     assert(!fuel::sanitizeLogFilename("foo/bar.csv", clean, sizeof(clean)));
     assert(!fuel::sanitizeLogFilename("jazda.txt", clean, sizeof(clean)));
     assert(!fuel::sanitizeLogFilename(".hidden.csv", clean, sizeof(clean)));
-
-    // Constant-time compare & Cookie parser
-    assert(fuel::constantTimeEquals("abc123", "abc123"));
-    assert(!fuel::constantTimeEquals("abc123", "abc124"));
-    assert(!fuel::constantTimeEquals("abc", "abcd"));
-
-    char tok[48];
-    assert(fuel::extractCookieValue("theme=dark; ft_sid=deadbeef0123; lang=pl", "ft_sid", tok, sizeof(tok)));
-    assert(strcmp(tok, "deadbeef0123") == 0);
-    assert(!fuel::extractCookieValue("theme=dark; other=1", "ft_sid", tok, sizeof(tok)));
 }
 
 int main() {

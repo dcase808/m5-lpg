@@ -209,7 +209,5 @@ size_t formatCsvRow(char* out, size_t outSize,
                     const char* isoTime);
 
 bool sanitizeLogFilename(const char* rawName, char* outName, size_t outSize);
-bool constantTimeEquals(const char* a, const char* b);
-bool extractCookieValue(const char* cookieHeader, const char* name, char* out, size_t outSize);
 
 } // namespace fuel

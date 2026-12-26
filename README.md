@@ -2,7 +2,7 @@
 
 Program na **M5Stack Cardputer-Adv** (Stamp-S3A / ESP32-S3) z modułem **M5Stack CAN Unit (CA-IS3050G, U085)** do:
 - odczytu korekt paliwowych **Bank 1 (cyl. 1-3-5)** i **Bank 2 (cyl. 2-4-6)** oraz parametrów silnika **3.6 V6 Pentastar ERB** przez gniazdo OBD-II,
-- podglądu na żywo na ekranie Cardputera oraz przez **WiFi na telefonie (z ekranem logowania)** — czy mieszanka jest **BOGATO**, **OK** czy **UBOGO**, wraz z asymetrią `B1 − B2` i napięciem sond O2 przed katalizatorem (`O2 B1S1` / `O2 B2S1`),
+- podglądu na żywo na ekranie Cardputera oraz przez **otwarte WiFi na telefonie (bez haseł i logowania)** — czy mieszanka jest **BOGATO**, **OK** czy **UBOGO**, wraz z asymetrią `B1 − B2` i napięciem sond O2 przed katalizatorem (`O2 B1S1` / `O2 B2S1`),
 - zapisu pełnych logów jazdy do pliku **CSV** (karta microSD lub automatycznie pamięć wewnętrzna flash LittleFS) i pobierania ich z telefonu,
 - budowy gotowej **mapy 3D `RPM × MAP [bar]`** (osobno dla **LPG**, **PB** i różnicy `LPG − PB`) wprost pod korekcję mnożnika i mapy 3D w sterowniku **AC STAG 300-6 QMAX PLUS**.
 
@@ -35,15 +35,25 @@ Podłącz oryginalnym przewodem **Grove (HY2.0-4P)** bezpośrednio do bocznego p
 
 ---
 
-## 2. Wgranie programu (PlatformIO)
+## 2. Wgranie programu (gotowy `.bin` z GitHub lub PlatformIO)
 
+### Opcja A: Gotowy plik `.bin` z GitHub Releases (bez kompilacji!)
+Po każdym pushu GitHub Actions automatycznie kompiluje firmware i publikuje dwa pliki w zakładce **Releases** (oraz w **Actions → Artifacts**):
+- **`m5-lpg-cardputer-adv-full-0x0.bin`** — pełny obraz flash (bootloader + partycje + program). Wgraj od adresu **`0x0`** przez przeglądarkę ([ESP Web Tool](https://esp.huhn.me/)), M5Burner albo `esptool`:
+  ```bash
+  esptool.py --chip esp32s3 write_flash 0x0 m5-lpg-cardputer-adv-full-0x0.bin
+  ```
+- **`m5-lpg-cardputer-adv-app.bin`** — sama aplikacja (możesz wrzucić na kartę SD pod **M5Launcher** lub wgrać pod adres `0x10000`).
+
+Aby wprowadzić **M5Stack Cardputer-Adv** w tryb wgrywania (**Download Mode**):
+1. Przesuń boczny wyłącznik zasilania na **OFF**.
+2. Wciśnij i przytrzymaj przycisk **G0**.
+3. Podłącz kabel **USB-C** do komputera i puść przycisk **G0** (ekran pozostanie czarny).
+
+### Opcja B: Własna kompilacja przez PlatformIO
 1. Zainstaluj **VS Code** + wtyczkę **PlatformIO IDE** (lub samo `pio` CLI).
-2. Otwórz folder tego projektu.
-3. Wprowadź **M5Stack Cardputer-Adv** w tryb wgrywania (**Download Mode**):
-   - Przesuń boczny wyłącznik zasilania na **OFF**.
-   - Wciśnij i przytrzymaj przycisk **G0**.
-   - Podłącz kabel **USB-C** do komputera i puść przycisk **G0** (ekran pozostanie czarny).
-4. Wgraj firmware:
+2. Otwórz folder tego projektu i wprowadź Cardputer-Adv w Download Mode (jak wyżej).
+3. Wgraj firmware:
    ```bash
    pio run -e m5cardputer_adv -t upload
    ```
@@ -51,19 +61,15 @@ Podłącz oryginalnym przewodem **Grove (HY2.0-4P)** bezpośrednio do bocznego p
 
 ---
 
-## 3. Połączenie z telefonu przez WiFi
+## 3. Połączenie z telefonu przez WiFi (bez haseł i logowania)
 
-1. Po uruchomieniu Cardputer-Adv tworzy własną sieć WiFi AP:
-   - **SSID:** `M5-FuelTrim`
-   - **Hasło WiFi:** `12345678`
+1. Po uruchomieniu Cardputer-Adv tworzy otwartą sieć WiFi:
+   - **SSID:** `M5-FuelTrim` (otwarta, bez hasła)
 2. Połącz telefon z tą siecią (jeśli telefon zapyta „Brak internetu — czy pozostać połączonym?”, wybierz **Tak / Zachowaj**).
 3. Otwórz przeglądarkę i wejdź na:
-   - **`http://192.168.4.1`** (lub `http://fueltrim.local`)
-4. Zaloguj się danymi domyślnymi (możesz je zmienić w zakładce **Ustawienia**):
-   - **Użytkownik:** `admin`
-   - **Hasło:** `fuel1234`
+   - **`http://192.168.4.1`** (lub `http://fueltrim.local`) — od razu otwiera się ekran korekt na żywo.
 
-Aktualne dane WiFi i logowania są zawsze widoczne na **3. ekranie Cardputera** (klawisz `3`).
+Nazwa sieci i adres są zawsze widoczne na **3. ekranie Cardputera** (klawisz `3`).
 
 ---
 
