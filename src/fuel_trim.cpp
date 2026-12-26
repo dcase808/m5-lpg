@@ -11,6 +11,38 @@ const char* fuelModeName(FuelMode mode) {
     return (mode == FUEL_PB) ? "PB" : "LPG";
 }
 
+bool isEngineBrakingDfco(const TelemetryData& d) {
+    // Coasting / engine braking in gear: high RPM with deep vacuum (MAP <= 26 kPa / 0.26 bar)
+    // Idle on 3.6 ERB is ~650-850 RPM & ~30-36 kPa, so idle is safely preserved.
+    if (d.hasRpm && d.rpm > 1100.0f && d.hasMap && d.mapKpa <= 26.0f) {
+        return true;
+    }
+    if (d.hasRpm && d.rpm > 1200.0f && d.hasSpeed && d.speedKmh > 10.0f &&
+        d.hasLoad && d.loadPct < 14.0f) {
+        return true;
+    }
+    return false;
+}
+
+bool isStrictClosedLoop(const TelemetryData& d) {
+    if (d.hasFuelStatus) {
+        // Require Closed Loop on Bank 1 AND on Bank 2 (whenever Bank 2 status is reported)
+        if (!obd::isClosedLoopStatus(d.fuelStatus1)) {
+            return false;
+        }
+        if (d.fuelStatus2 != 0 && !obd::isClosedLoopStatus(d.fuelStatus2)) {
+            return false;
+        }
+    }
+    // WOT zero-STFT failsafe (protects against 1-cycle PID 0x03 lag when flooring throttle)
+    if (d.hasThrottle && d.throttlePct >= 82.0f &&
+        d.hasStft1 && fabsf(d.stft1) < 0.01f &&
+        (!d.hasStft2 || fabsf(d.stft2) < 0.01f)) {
+        return false;
+    }
+    return true;
+}
+
 static int16_t clampTrimX10(float pct) {
     float v = pct * 10.0f;
     if (v > 1000.0f) v = 1000.0f;
@@ -73,12 +105,8 @@ MixtureAssessment classifyMixture(const TelemetryData& d, float okThreshPct, flo
     out.bankImbalance    = (d.hasBank1() && d.hasBank2() && fabsf(out.bankDiffPct) >= 5.0f);
 
     // Check Open Loop condition (cold start, WOT load enrichment, DFCO fuel cut)
-    bool openLoop = d.hasFuelStatus &&
-                    (obd::isOpenLoopStatus(d.fuelStatus1) ||
-                     (d.fuelStatus2 != 0 && obd::isOpenLoopStatus(d.fuelStatus2)));
-
+    bool openLoop = !isStrictClosedLoop(d);
     if (openLoop) {
-        // 1) Wideband lambda if available
         if (d.hasWidebandLambda && d.lambda > 0.50f && d.lambda < 1.90f) {
             out.usingO2OpenLoop = true;
             if (d.lambda < 0.92f) {
@@ -97,13 +125,11 @@ MixtureAssessment classifyMixture(const TelemetryData& d, float okThreshPct, flo
             }
         }
 
-        // 2) Narrowband upstream O2 voltages (3.6 ERB Pentastar: B1S1 0x14, B2S1 0x18)
-        // Under high load (MAP >= 75 kPa or Load >= 70%), healthy WOT must stay rich (>= 0.78V)!
-        // Note: on DFCO (coasting, MAP < 30 kPa, Throttle < 15%), O2 naturally drops to ~0.05V - NOT lean fault!
+        // Narrowband upstream O2 check under high load (3.6 ERB WOT protection)
         bool underLoad = (d.hasMap && d.mapKpa >= 75.0f) ||
                          (d.hasLoad && d.loadPct >= 70.0f) ||
                          (d.hasThrottle && d.throttlePct >= 60.0f);
-        bool highLoadStatus = (d.fuelStatus1 == obd::FUEL_SYS_OPEN_LOOP_LOAD);
+        bool highLoadStatus = (!d.hasFuelStatus || d.fuelStatus1 == obd::FUEL_SYS_OPEN_LOOP_LOAD);
 
         if (highLoadStatus && underLoad && (d.hasO2B1S1 || d.hasO2B2S1)) {
             float minO2 = 1.5f;
@@ -130,7 +156,8 @@ MixtureAssessment classifyMixture(const TelemetryData& d, float okThreshPct, flo
         out.state    = MIX_OPEN_LOOP;
         out.code     = "OPEN_LOOP";
         out.labelPl  = "OPEN LOOP";
-        out.detailPl = obd::fuelSystemStatusDescPl(d.fuelStatus1);
+        out.detailPl = d.hasFuelStatus ? obd::fuelSystemStatusDescPl(d.fuelStatus1)
+                                       : "Petla otwarta (STFT wyzerowane)";
         return out;
     }
 
@@ -138,9 +165,6 @@ MixtureAssessment classifyMixture(const TelemetryData& d, float okThreshPct, flo
         return out;
     }
 
-    // Closed-Loop Fuel Trim interpretation for LPG STAG tuning:
-    // Positive Total Trim (+%) -> ECU is ADDING fuel -> mixture is LEAN (UBOGO) -> add % in STAG
-    // Negative Total Trim (-%) -> ECU is REMOVING fuel -> mixture is RICH (BOGATO) -> subtract % in STAG
     if (effTrim >= warnThreshPct) {
         out.state    = MIX_LEAN_STRONG;
         out.code     = "B_UBOGO";
@@ -195,21 +219,34 @@ SessionStats::SessionStats() {
 }
 
 void SessionStats::reset() {
-    totalSamples    = 0;
-    richSamples     = 0;
-    okSamples       = 0;
-    leanSamples     = 0;
-    openLoopSamples = 0;
-    minTotal        = 0.0f;
-    maxTotal        = 0.0f;
-    sumTotalB1      = 0.0;
-    sumTotalB2      = 0.0;
-    sumStftB1       = 0.0;
-    sumLtftB1       = 0.0;
-    sumStftB2       = 0.0;
-    sumLtftB2       = 0.0;
-    trimSamplesB1   = 0;
-    trimSamplesB2   = 0;
+    totalSamples       = 0;
+    richSamples        = 0;
+    okSamples          = 0;
+    leanSamples        = 0;
+    openLoopSamples    = 0;
+    acceptedMapSamples = 0;
+    rejOpenLoop        = 0;
+    rejDfco            = 0;
+    rejCold            = 0;
+    rejTransient       = 0;
+    minTotal           = 0.0f;
+    maxTotal           = 0.0f;
+    sumTotalB1         = 0.0;
+    sumTotalB2         = 0.0;
+    sumStftB1          = 0.0;
+    sumLtftB1          = 0.0;
+    sumStftB2          = 0.0;
+    sumLtftB2          = 0.0;
+    trimSamplesB1      = 0;
+    trimSamplesB2      = 0;
+    hasNonClosed_      = false;
+    lastNonClosedMs_   = 0;
+    hasPrev_           = false;
+    prevMs_            = 0;
+    prevHasMap_        = false;
+    prevMapKpa_        = 0.0f;
+    prevHasThr_        = false;
+    prevThrPct_        = 0.0f;
     memset(lpgMap, 0, sizeof(lpgMap));
     memset(pbMap, 0, sizeof(pbMap));
 }
@@ -224,16 +261,32 @@ int SessionStats::rpmToBin(float rpm) {
 }
 
 int SessionStats::mapKpaToBin(float mapKpa) {
-    if (mapKpa < 30.0f) return 0; // < 0.30 bar (hamowanie / wolne)
-    if (mapKpa < 45.0f) return 1; // 0.30 - 0.45 bar (bieg jalowy / lekkie)
-    if (mapKpa < 60.0f) return 2; // 0.45 - 0.60 bar (jazda stala)
-    if (mapKpa < 75.0f) return 3; // 0.60 - 0.75 bar (przyspieszanie)
-    if (mapKpa < 90.0f) return 4; // 0.75 - 0.90 bar (mocne obciazenie)
-    return 5;                     // > 0.90 bar (pelny gaz / WOT)
+    if (mapKpa < 30.0f) return 0; // < 0.30 bar
+    if (mapKpa < 45.0f) return 1; // 0.30 - 0.45 bar
+    if (mapKpa < 60.0f) return 2; // 0.45 - 0.60 bar
+    if (mapKpa < 75.0f) return 3; // 0.60 - 0.75 bar
+    if (mapKpa < 90.0f) return 4; // 0.75 - 0.90 bar
+    return 5;                     // > 0.90 bar
 }
 
-void SessionStats::addSample(const TelemetryData& d, const MixtureAssessment& m) {
-    if (m.state == MIX_NO_DATA) return;
+SampleFilterResult SessionStats::addSample(uint32_t nowMs,
+                                           const TelemetryData& d,
+                                           const MixtureAssessment& m,
+                                           bool stagFilterEnabled,
+                                           uint8_t minCoolantC) {
+    if (m.state == MIX_NO_DATA) {
+        return FILT_NO_DATA;
+    }
+
+    // Helper to always keep previous MAP/Throttle fresh for accurate rate-of-change detection
+    auto updatePrev = [&]() {
+        hasPrev_    = true;
+        prevMs_     = nowMs;
+        prevHasMap_ = d.hasMap;
+        prevMapKpa_ = d.mapKpa;
+        prevHasThr_ = d.hasThrottle;
+        prevThrPct_ = d.throttlePct;
+    };
 
     ++totalSamples;
     switch (m.state) {
@@ -255,10 +308,58 @@ void SessionStats::addSample(const TelemetryData& d, const MixtureAssessment& m)
             break;
     }
 
-    // Accumulate STAG 3D map only in Closed Loop (or when status unknown) and running engine
-    bool closedOrUnknown = !d.hasFuelStatus || !obd::isOpenLoopStatus(d.fuelStatus1);
-    if (!closedOrUnknown) return;
+    // 1) STRICT Open Loop rejection (ALWAYS active - STFT is zeroed/frozen in Open Loop!)
+    if (!isStrictClosedLoop(d)) {
+        hasNonClosed_    = true;
+        lastNonClosedMs_ = nowMs;
+        ++rejOpenLoop;
+        updatePrev();
+        return FILT_OPEN_LOOP;
+    }
 
+    // 2) Engine braking / DFCO rejection (hamowanie silnikiem)
+    if (stagFilterEnabled && isEngineBrakingDfco(d)) {
+        hasNonClosed_    = true;
+        lastNonClosedMs_ = nowMs;
+        ++rejDfco;
+        updatePrev();
+        return FILT_DFCO;
+    }
+
+    // 3) 1.5s settling window after exiting Open Loop or DFCO (prevents stale 0% STFT bleed-in)
+    if (hasNonClosed_ && (nowMs - lastNonClosedMs_) < OL_SETTLE_MS) {
+        ++rejOpenLoop;
+        updatePrev();
+        return FILT_OL_SETTLE;
+    }
+
+    // 4) Cold engine rejection (coolant < minCoolantC, default 80 C)
+    if (stagFilterEnabled && d.hasCoolant && d.coolantC < static_cast<float>(minCoolantC)) {
+        ++rejCold;
+        updatePrev();
+        return FILT_COLD;
+    }
+
+    // 5) Transient rejection (rapid MAP or Throttle changes destabilize STFT)
+    if (stagFilterEnabled && hasPrev_) {
+        uint32_t dtMs = nowMs - prevMs_;
+        if (dtMs >= 50UL && dtMs <= 2500UL) {
+            float dtSec = static_cast<float>(dtMs) * 0.001f;
+            bool fastMap = (d.hasMap && prevHasMap_ &&
+                            (fabsf(d.mapKpa - prevMapKpa_) / dtSec) > MAX_MAP_RATE_KPA_S);
+            bool fastThr = (d.hasThrottle && prevHasThr_ &&
+                            (fabsf(d.throttlePct - prevThrPct_) / dtSec) > MAX_THROTTLE_RATE_PCT_S);
+            if (fastMap || fastThr) {
+                ++rejTransient;
+                updatePrev();
+                return FILT_TRANSIENT;
+            }
+        }
+    }
+
+    updatePrev();
+
+    // Sample passed all filters -> accumulate clean Closed Loop stats & STAG 3D map
     if (d.hasBank1()) {
         float t1 = d.totalTrim1();
         if (trimSamplesB1 == 0 && trimSamplesB2 == 0) {
@@ -291,7 +392,6 @@ void SessionStats::addSample(const TelemetryData& d, const MixtureAssessment& m)
 
     if (d.hasRpm && d.rpm > 400.0f && (d.hasMap || d.hasLoad)) {
         int rb = rpmToBin(d.rpm);
-        // Primary axis for STAG 300-6 QMAX PLUS: MAP (kPa); fallback to Load if MAP missing
         float mapVal = d.hasMap ? d.mapKpa : d.loadPct;
         int mb = mapKpaToBin(mapVal);
         HeatmapCell& cell = (d.fuelMode == FUEL_PB) ? pbMap[rb][mb] : lpgMap[rb][mb];
@@ -303,13 +403,17 @@ void SessionStats::addSample(const TelemetryData& d, const MixtureAssessment& m)
             cell.sumBank2 += d.totalTrim2();
             cell.samplesB2++;
         }
+        ++acceptedMapSamples;
     }
+
+    return FILT_ACCEPTED;
 }
 
 const char* csvHeader() {
     return "elapsed_ms,iso_time,fuel_mode,rpm,map_kpa,map_bar,load_pct,speed_kmh,throttle_pct,"
            "stft1_pct,ltft1_pct,total1_pct,stft2_pct,ltft2_pct,total2_pct,bank_diff_pct,"
-           "o2_b1s1_v,o2_b2s1_v,mixture_state,fuel_status1,fuel_status2,coolant_c,iat_c,lambda\n";
+           "o2_b1s1_v,o2_b2s1_v,mixture_state,fuel_status1,fuel_status2,coolant_c,iat_c,lambda,"
+           "timing_deg,ctrl_volt_v\n";
 }
 
 static void fmtOptFloat(char* dst, size_t sz, bool valid, float val, int decimals) {
@@ -329,7 +433,7 @@ size_t formatCsvRow(char* out, size_t outSize,
 
     char sRpm[16], sMap[16], sMapBar[16], sLoad[16], sSpd[16], sThr[16];
     char sS1[16], sL1[16], sT1[16], sS2[16], sL2[16], sT2[16], sDiff[16];
-    char sO2_1[16], sO2_2[16], sEct[16], sIat[16], sLam[16];
+    char sO2_1[16], sO2_2[16], sEct[16], sIat[16], sLam[16], sTim[16], sVolt[16];
 
     fmtOptFloat(sRpm, sizeof(sRpm), d.hasRpm, d.rpm, 0);
     fmtOptFloat(sMap, sizeof(sMap), d.hasMap, d.mapKpa, 0);
@@ -352,20 +456,22 @@ size_t formatCsvRow(char* out, size_t outSize,
     fmtOptFloat(sEct, sizeof(sEct), d.hasCoolant, d.coolantC, 0);
     fmtOptFloat(sIat, sizeof(sIat), d.hasIat, d.iatC, 0);
     fmtOptFloat(sLam, sizeof(sLam), d.hasWidebandLambda, d.lambda, 3);
+    fmtOptFloat(sTim, sizeof(sTim), d.hasTiming, d.timingDeg, 1);
+    fmtOptFloat(sVolt, sizeof(sVolt), d.hasCtrlVolt, d.ctrlVoltV, 2);
 
     const char* fs1 = d.hasFuelStatus ? obd::fuelSystemStatusShort(d.fuelStatus1) : "";
     const char* fs2 = (d.hasFuelStatus && d.fuelStatus2 != 0) ? obd::fuelSystemStatusShort(d.fuelStatus2) : "";
     const char* ts  = (isoTime && isoTime[0]) ? isoTime : "";
 
     int n = snprintf(out, outSize,
-                     "%lu,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n",
+                     "%lu,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n",
                      static_cast<unsigned long>(elapsedMs),
                      ts, fuelModeName(d.fuelMode),
                      sRpm, sMap, sMapBar, sLoad, sSpd, sThr,
                      sS1, sL1, sT1, sS2, sL2, sT2, sDiff,
                      sO2_1, sO2_2,
                      m.code ? m.code : "",
-                     fs1, fs2, sEct, sIat, sLam);
+                     fs1, fs2, sEct, sIat, sLam, sTim, sVolt);
     if (n < 0) return 0;
     return (static_cast<size_t>(n) >= outSize) ? (outSize - 1) : static_cast<size_t>(n);
 }

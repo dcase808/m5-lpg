@@ -1,10 +1,10 @@
 # M5 FuelTrim — Logger korekt paliwowych OBD-II (Dodge Journey 3.6 ERB V6 + STAG 300-6 QMAX PLUS)
 
 Program na **M5Stack Cardputer-Adv** (Stamp-S3A / ESP32-S3) z modułem **M5Stack CAN Unit (CA-IS3050G, U085)** do:
-- odczytu korekt paliwowych **Bank 1 (cyl. 1-3-5)** i **Bank 2 (cyl. 2-4-6)** oraz parametrów silnika **3.6 V6 Pentastar ERB** przez gniazdo OBD-II,
-- podglądu na żywo na ekranie Cardputera oraz przez **otwarte WiFi na telefonie (bez haseł i logowania)** — czy mieszanka jest **BOGATO**, **OK** czy **UBOGO**, wraz z asymetrią `B1 − B2` i napięciem sond O2 przed katalizatorem (`O2 B1S1` / `O2 B2S1`),
+- odczytu korekt paliwowych **Bank 1 (cyl. 1-3-5)** i **Bank 2 (cyl. 2-4-6)**, sond O2 (`0x14`/`0x18`), podciśnienia **MAP**, kąta wyprzedzenia zapłonu (`0x0E`), napięcia PCM (`0x42`) oraz **odczytu i kasowania błędów DTC (Mode 03/07/04)** przez gniazdo OBD-II,
+- podglądu na żywo na ekranie Cardputera oraz przez **otwarte WiFi na telefonie (bez haseł i logowania)** — czy mieszanka jest **BOGATO**, **OK** czy **UBOGO**, wraz z asymetrią `B1 − B2` i ochroną sond O2 pod pełnym obciążeniem,
 - zapisu pełnych logów jazdy do pliku **CSV** (karta microSD lub automatycznie pamięć wewnętrzna flash LittleFS) i pobierania ich z telefonu,
-- budowy gotowej **mapy 3D `RPM × MAP [bar]`** (osobno dla **LPG**, **PB** i różnicy `LPG − PB`) wprost pod korekcję mnożnika i mapy 3D w sterowniku **AC STAG 300-6 QMAX PLUS**.
+- budowy czystej **mapy 3D `RPM × MAP [bar]`** (osobno dla **LPG B1/B2**, **PB B1/B2**, dwóch map różnicy **`LPG − PB (Bank 1)`** i **`LPG − PB (Bank 2)`** oraz porównywania dwóch osobnych plików `PB.csv` vs `LPG.csv`) wprost pod **AC STAG 300-6 QMAX PLUS** — z twardym odrzucaniem **Open Loop (+ 1,5 s wyciszenia)**, **hamowania silnikiem (DFCO)**, **zimnego silnika (< 80°C)** i **stanów przejściowych**.
 
 ---
 
@@ -85,13 +85,14 @@ Nazwa sieci i adres są zawsze widoczne na **3. ekranie Cardputera** (klawisz `3
   - **< 0.70 V** pod gazem → **UWAGA UBOGO POD BUTEM!** Koniecznie dolej gazu w górnym zakresie RPM/MAP lub ustaw dotrysk/przełączenie na benzynę w STAG!
 
 ### Zalecana procedura jazdy próbnej (PB vs LPG)
-1. Rozgrzej silnik 3.6 ERB do temperatury roboczej (**> 85 °C**).
-2. Włącz zapis CSV (auto-startuje sam po wykryciu obrotów lub ręcznie przyciskiem `Start zapisu CSV` / klawiszem `R`).
-3. Przełącz tryb paliwa na **`PB`** (przycisk w telefonie lub klawisz `F` na Cardputerze) i zrób kilka minut płynnej jazdy w różnych obrotach i podciśnieniu MAP — zbierze się mapa wzorcowa benzyny.
-4. Przełącz na **`LPG`** i przejedź ten sam zakres obrotów oraz MAP.
-5. Po zatrzymaniu wejdź w zakładkę **Pliki / Logi**:
-   - kliknij **Pobierz**, żeby ściągnąć pełny plik `.csv` na telefon/komputer,
-   - albo kliknij **Analizuj** i obejrzyj od razu na telefonie tabelę **`RPM × MAP [bar]`** (Bank 1, Bank 2, `B1 − B2` oraz różnicę **`LPG − PB`**) + kliknij **Pobierz raport mapy STAG (.csv)** (średnikowy plik gotowy do otwarcia w Excelu obok programu AC STAG Synchro).
+1. Rozgrzej silnik 3.6 ERB do temperatury roboczej (**> 80 °C** — zimne próbki są automatycznie odrzucane z mapy 3D).
+2. Włącz zapis CSV (auto-startuje sam po wykryciu obrotów lub ręcznie przyciskiem `Start zapisu CSV` / klawiszem `R`). Możesz włączyć **Tryb Turbo OBD** w Ustawieniach dla szybszego próbkowania korekt i MAP.
+3. Zbierz mapę bazową na **`PB`** i jazdę na **`LPG`** (w jednym pliku przełączając `PB` ↔ `LPG` albo w dwóch osobnych plikach).
+   - Próbki z **Open Loop (but)** + 1,5 s po powrocie, **hamowania silnikiem (DFCO)** oraz gwałtownych ruchów gazu są automatycznie odfiltrowywane z mapy 3D, a komórki z `< 15` próbkami są wyszarzone.
+4. Po zatrzymaniu wejdź w zakładkę **Pliki**:
+   - kliknij **Pobierz** (surowy CSV), **Analizuj** (jeden plik) albo **Porównaj PB vs LPG** (dwa osobne pliki),
+   - przejrzyj osobne mapy **`LPG − PB (Bank 1)`** i **`LPG − PB (Bank 2)`**, podsumowanie korekcji banków i kliknij **Pobierz raport map STAG (.csv)** (średnikowy plik ze wszystkimi tabelami gotowy pod Excela obok AC STAG Synchro).
+5. W zakładce **DTC** możesz w dowolnym momencie odczytać błędy zapisane/oczekujące (Mode 03/07) i je skasować (Mode 04).
 
 ---
 
@@ -118,7 +119,8 @@ Pliki zapisują się w folderze `/logs/` (najpierw na karcie **microSD**, a przy
 ```
 elapsed_ms,iso_time,fuel_mode,rpm,map_kpa,map_bar,load_pct,speed_kmh,throttle_pct,
 stft1_pct,ltft1_pct,total1_pct,stft2_pct,ltft2_pct,total2_pct,bank_diff_pct,
-o2_b1s1_v,o2_b2s1_v,mixture_state,fuel_status1,fuel_status2,coolant_c,iat_c,lambda
+o2_b1s1_v,o2_b2s1_v,mixture_state,fuel_status1,fuel_status2,coolant_c,iat_c,lambda,
+timing_deg,ctrl_volt_v
 ```
 
 ---

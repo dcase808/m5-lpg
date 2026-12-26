@@ -19,7 +19,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);font-size:15px;line-height:1.35;padding-bottom:72px}
-.wrap{max-width:760px;margin:0 auto;padding:10px}
+.wrap{max-width:780px;margin:0 auto;padding:10px}
 header{position:sticky;top:0;z-index:20;background:rgba(11,17,27,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd);padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .brand{font-weight:800;font-size:15px;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
 .brand small{color:var(--mut);font-weight:600;font-size:11px;display:block}
@@ -30,7 +30,7 @@ header{position:sticky;top:0;z-index:20;background:rgba(11,17,27,.95);backdrop-f
 .pill.demo{background:rgba(234,179,8,.2);color:#fde047;border-color:rgba(234,179,8,.45)}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
-.card h3{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.card h3{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
 .banner{border-radius:14px;padding:14px 12px;text-align:center;margin-bottom:10px;border:2px solid var(--bd);background:var(--card2);transition:background .2s,border-color .2s}
 .banner .st{font-size:30px;font-weight:900;letter-spacing:.6px}
 .banner .sub{font-size:13px;margin-top:4px;opacity:.92}
@@ -58,9 +58,9 @@ header{position:sticky;top:0;z-index:20;background:rgba(11,17,27,.95);backdrop-f
 .diff-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;background:var(--card2);border:1px solid var(--bd);font-size:13px;margin-bottom:10px}
 .diff-bar.warn{background:rgba(249,115,22,.18);border-color:var(--lean2);color:#fed7aa}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
-.m{background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:8px;text-align:center}
+.m{background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:7px;text-align:center}
 .m .k{font-size:11px;color:var(--mut);font-weight:700}
-.m .v{font-size:17px;font-weight:800;margin-top:2px}
+.m .v{font-size:16px;font-weight:800;margin-top:2px}
 .m .u{font-size:11px;color:var(--mut)}
 .btns{display:flex;flex-wrap:wrap;gap:7px}
 .btn{flex:1;min-width:110px;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card2);color:var(--tx);font-weight:700;font-size:13px;cursor:pointer;text-align:center}
@@ -70,23 +70,30 @@ header{position:sticky;top:0;z-index:20;background:rgba(11,17,27,.95);backdrop-f
 .btn.sm{flex:0 0 auto;min-width:auto;padding:6px 10px;font-size:12px}
 canvas{width:100%;height:175px;background:#080d16;border-radius:10px;border:1px solid var(--bd);display:block}
 .hm-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
-.hm-tabs button{padding:6px 9px;border-radius:8px;border:1px solid var(--bd);background:var(--card2);color:var(--mut);font-size:12px;font-weight:700;cursor:pointer}
+.hm-tabs button{padding:6px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--card2);color:var(--mut);font-size:11px;font-weight:800;cursor:pointer}
 .hm-tabs button.act{background:#2563eb;border-color:#60a5fa;color:#fff}
 .tbl-wrap{overflow-x:auto}
 table.hm{width:100%;border-collapse:collapse;font-size:12px;text-align:center}
 table.hm th,table.hm td{border:1px solid var(--bd);padding:6px 3px}
 table.hm th{background:var(--card2);color:var(--mut);font-weight:700;font-size:11px}
-table.hm td .n{display:block;font-size:9px;opacity:.75;font-weight:400}
+table.hm td .n{display:block;font-size:9px;opacity:.8;font-weight:500}
+table.hm td.low{opacity:.48;border:1px dashed #64748b;font-weight:600}
+.flt-bar{font-size:11px;color:var(--mut);background:#0c1320;border:1px solid var(--bd);border-radius:8px;padding:6px 8px;margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.sum-box{font-size:12px;background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-top:8px}
+.sum-box b{color:#fff}
 .file-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--card2);margin-bottom:7px;flex-wrap:wrap}
 .file-row .fn{font-weight:700;font-size:13px;word-break:break-all}
 .file-row .fs{font-size:11px;color:var(--mut)}
+.dtc-row{display:flex;align-items:flex-start;gap:10px;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--card2);margin-bottom:6px}
+.dtc-code{font-family:monospace;font-size:15px;font-weight:900;padding:3px 8px;border-radius:6px;background:rgba(239,68,68,.24);color:#fca5a5;border:1px solid rgba(239,68,68,.5)}
+.dtc-code.pend{background:rgba(234,179,8,.2);color:#fde047;border-color:rgba(234,179,8,.5)}
 .form-row{margin-bottom:10px}
 .form-row label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px;font-weight:700}
 .form-row input,.form-row select{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--bd);background:#090f19;color:var(--tx);font-size:14px}
-.chk{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px}
-.chk input{width:18px;height:18px}
-nav.bnav{position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(15,23,42,.98);border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(4,1fr)}
-nav.bnav button{padding:10px 4px;border:none;background:none;color:var(--mut);font-size:11px;font-weight:800;cursor:pointer}
+.chk{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px}
+.chk input{width:18px;height:18px;flex-shrink:0}
+nav.bnav{position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(15,23,42,.98);border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(5,1fr)}
+nav.bnav button{padding:10px 2px;border:none;background:none;color:var(--mut);font-size:11px;font-weight:800;cursor:pointer}
 nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
 .tab{display:none}
 .tab.act{display:block}
@@ -164,6 +171,9 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
       <div class="m"><div class="k">Obciazenie</div><div class="v" id="vLoad">--</div><div class="u">%</div></div>
       <div class="m"><div class="k">Przepustnica</div><div class="v" id="vThr">--</div><div class="u">%</div></div>
       <div class="m"><div class="k">Predkosc</div><div class="v" id="vSpd">--</div><div class="u">km/h</div></div>
+      <div class="m"><div class="k">Zaplon (0x0E)</div><div class="v" id="vTim">--</div><div class="u">&deg; BTDC</div></div>
+      <div class="m"><div class="k">Napiecie PCM</div><div class="v" id="vVolt">--</div><div class="u">V</div></div>
+      <div class="m"><div class="k">Petla / Filtr</div><div class="v" id="vFltAcc">0</div><div class="u">probek mapy</div></div>
     </div>
   </div>
 
@@ -186,24 +196,30 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
 <!-- TAB 2: MAPA 3D STAG -->
 <section id="tab-map" class="tab">
   <div class="card">
-    <h3>Mapa korekt RPM &times; MAP (STAG 300-6 QMAX+)</h3>
+    <h3>Mapa 3D RPM &times; MAP (STAG 300-6 QMAX+) <span id="liveCov">--</span></h3>
+    <div class="flt-bar" id="liveFltBar">Filtr: Closed Loop + bez ham. siln. + &ge;80&deg;C + stan ustalony</div>
     <div class="hm-tabs" id="liveHmTabs">
-      <button class="act" onclick="setHmView('lpg1',this)">LPG Bank 1</button>
-      <button onclick="setHmView('lpg2',this)">LPG Bank 2</button>
-      <button onclick="setHmView('diff',this)">Asymetria B1-B2</button>
-      <button onclick="setHmView('lpg_pb',this)">LPG − PB</button>
-      <button onclick="setHmView('pb1',this)">PB wzorzec</button>
+      <button class="act" onclick="setHmView('lpg1',this)">LPG B1</button>
+      <button onclick="setHmView('lpg2',this)">LPG B2</button>
+      <button onclick="setHmView('lpg_pb1',this)">LPG&minus;PB B1</button>
+      <button onclick="setHmView('lpg_pb2',this)">LPG&minus;PB B2</button>
+      <button onclick="setHmView('pb1',this)">PB B1</button>
+      <button onclick="setHmView('pb2',this)">PB B2</button>
+      <button onclick="setHmView('diff',this)">B1&minus;B2 (LPG)</button>
+      <button onclick="setHmView('diff_pb',this)">B1&minus;B2 (vs PB)</button>
     </div>
-    <div class="tbl-wrap" id="liveHmBox">Brak probek (przejedz kawalek w petli zamknietej)...</div>
+    <div class="tbl-wrap" id="liveHmBox">Brak probek (przejedz kawalek na rozgrzanym silniku w petli zamknietej)...</div>
+    <div id="liveSummary" class="sum-box hidden"></div>
     <div class="btns" style="margin-top:10px">
-      <button class="btn pri" onclick="exportLiveStagCsv()">Pobierz tabele STAG (.csv)</button>
+      <button class="btn pri" onclick="exportLiveStagCsv()">Pobierz wszystkie tabele STAG (.csv)</button>
       <button class="btn" onclick="resetStats()">Zeruj mape</button>
     </div>
     <div class="hint">
-      <strong>Jak ustawic STAG 300-6 QMAX PLUS:</strong><br>
-      &bull; Wartosc <strong class="c-lean">+10% (czerwona)</strong> = <strong>UBOGO</strong> &rarr; w STAG podnies mnoznik / komorke mapy 3D (RPM &times; MAP) o ok. <strong>+10%</strong>.<br>
-      &bull; Wartosc <strong class="c-rich">-10% (niebieska)</strong> = <strong>BOGATO</strong> &rarr; w STAG obniz mnoznik / komorke mapy 3D o ok. <strong>-10%</strong>.<br>
-      &bull; Duza roznica <strong>B1 − B2 (&gt;5%)</strong> &rarr; sprawdz korekcje bankow / wtryskiwacze na listwach Bank 1 (cyl. 1-3-5) vs Bank 2 (2-4-6).
+      <strong>Jak czytac mape pod STAG 300-6 QMAX PLUS:</strong><br>
+      &bull; <strong class="c-lean">+10% (czerwona)</strong> = <strong>UBOGO</strong> &rarr; w STAG podnies mnoznik / komorke 3D o ok. <strong>+10%</strong>.<br>
+      &bull; <strong class="c-rich">-10% (niebieska)</strong> = <strong>BOGATO</strong> &rarr; w STAG obniz mnoznik / komorke 3D o ok. <strong>-10%</strong>.<br>
+      &bull; Komorki <strong>wyszarzone (ramka przerywana)</strong> maja mniej niz <strong>15 probek</strong> &mdash; nie stroimy na nich.<br>
+      &bull; Probki z <strong>Open Loop (but)</strong> + 1.5 s po powrocie oraz <strong>hamowania silnikiem</strong> sa automatycznie odrzucane.
     </div>
   </div>
 </section>
@@ -219,32 +235,65 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
     <div id="filesList">Ladowanie listy plikow...</div>
   </div>
 
-  <div id="anaCard" class="card hidden">
-    <h3>Analiza jazdy pod STAG: <span id="anaName">--</span></h3>
-    <div class="hm-tabs" id="anaFuelTabs">
-      <button class="act" onclick="setAnaFilter('ALL',this)">Wszystkie</button>
-      <button onclick="setAnaFilter('LPG',this)">Tylko LPG</button>
-      <button onclick="setAnaFilter('PB',this)">Tylko PB</button>
+  <div class="card">
+    <h3>Porownaj 2 osobne pliki (PB vs LPG)</h3>
+    <div class="grid3" style="grid-template-columns:1fr 1fr;margin-bottom:8px">
+      <div class="form-row" style="margin:0"><label>Plik bazowy (PB)</label><select id="cmpPb"></select></div>
+      <div class="form-row" style="margin:0"><label>Plik jazdy (LPG)</label><select id="cmpLpg"></select></div>
     </div>
+    <button class="btn pri" style="width:100%" onclick="compareTwoFiles()">Porownaj PB vs LPG (obie mapy B1 i B2)</button>
+  </div>
+
+  <div id="anaCard" class="card hidden">
+    <h3>Analiza pod STAG: <span id="anaName">--</span></h3>
+    <label class="chk" style="margin-bottom:6px">
+      <input type="checkbox" id="anaFiltChk" checked onchange="renderAnalysis()">
+      Filtr STAG (bez hamowania silnikiem, zimnego &lt;80&deg;C i stanow przejsciowych; Open Loop zawsze odrzucany)
+    </label>
+    <div class="flt-bar" id="anaFltBar">--</div>
     <div class="grid3" id="anaKpi" style="margin-bottom:10px"></div>
     <canvas id="anaChart" width="680" height="175" style="margin-bottom:10px"></canvas>
     <div class="hm-tabs" id="anaHmTabs">
-      <button class="act" onclick="setAnaHm('b1',this)">Bank 1 (RPM&times;MAP)</button>
-      <button onclick="setAnaHm('b2',this)">Bank 2 (RPM&times;MAP)</button>
-      <button onclick="setAnaHm('bdiff',this)">Asymetria B1-B2</button>
-      <button onclick="setAnaHm('lpgpb',this)">Roznica LPG − PB</button>
+      <button class="act" onclick="setAnaHm('lpg1',this)">LPG B1</button>
+      <button onclick="setAnaHm('lpg2',this)">LPG B2</button>
+      <button onclick="setAnaHm('lpg_pb1',this)">LPG&minus;PB B1</button>
+      <button onclick="setAnaHm('lpg_pb2',this)">LPG&minus;PB B2</button>
+      <button onclick="setAnaHm('pb1',this)">PB B1</button>
+      <button onclick="setAnaHm('pb2',this)">PB B2</button>
+      <button onclick="setAnaHm('diff',this)">B1&minus;B2 (LPG)</button>
+      <button onclick="setAnaHm('diff_pb',this)">B1&minus;B2 (vs PB)</button>
     </div>
     <div class="tbl-wrap" id="anaHmBox"></div>
+    <div id="anaSummary" class="sum-box hidden"></div>
     <div class="btns" style="margin-top:10px">
-      <button class="btn pri" onclick="exportAnalyzedStagCsv()">Pobierz raport mapy STAG (.csv)</button>
+      <button class="btn pri" onclick="exportAnalyzedStagCsv()">Pobierz raport map STAG (.csv)</button>
     </div>
   </div>
 </section>
 
-<!-- TAB 4: USTAWIENIA -->
+<!-- TAB 4: BLEDY DTC -->
+<section id="tab-dtc" class="tab">
+  <div class="card">
+    <h3>Bledy ECU / DTC (OBD-II Mode 03 / 07 / 04)</h3>
+    <div class="btns" style="margin-bottom:10px">
+      <button class="btn pri" onclick="readDtc()">Odczytaj bledy</button>
+      <button class="btn red" onclick="clearDtc()">Skasuj bledy (Mode 04)</button>
+    </div>
+    <div id="dtcMsg" class="flt-bar">Kliknij Odczytaj aby zeskanowac sterownik silnika</div>
+    <h3 style="margin-top:10px">Bledy zapisane (Mode 03)</h3>
+    <div id="dtcStored"><p style="color:var(--mut);font-size:13px">Brak danych</p></div>
+    <h3 style="margin-top:12px">Bledy oczekujace (Mode 07)</h3>
+    <div id="dtcPending"><p style="color:var(--mut);font-size:13px">Brak danych</p></div>
+    <div class="hint">
+      Typowe bledy LPG w 3.6 ERB: <strong>P0171/P0174</strong> (ubogo B1/B2), <strong>P0172/P0175</strong> (bogato B1/B2), <strong>P0301&ndash;P0306</strong> (wypadanie zaplonu na cylindrze). Kasowanie wymaga wlaczonego zaplonu.
+    </div>
+  </div>
+</section>
+
+<!-- TAB 5: USTAWIENIA -->
 <section id="tab-cfg" class="tab">
   <div class="card">
-    <h3>Magistrala CAN (OBD-II) i progi</h3>
+    <h3>Magistrala CAN (OBD-II) i filtr STAG</h3>
     <div class="form-row">
       <label>Predkosc CAN (Dodge Journey 3.6 ERB = 500 kbps)</label>
       <select id="cBaud">
@@ -263,9 +312,12 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
       </select>
     </div>
     <label class="chk"><input type="checkbox" id="cSwap"> Zamien piny CAN TX/RX (domyslnie Grove: TX=G2, RX=G1)</label>
-    <div class="grid3" style="grid-template-columns:1fr 1fr">
+    <label class="chk"><input type="checkbox" id="cTurbo"> Tryb Turbo OBD (wyzsze Hz dla korekt / MAP / O2)</label>
+    <label class="chk"><input type="checkbox" id="cStagFilt"> Filtr mapy STAG (odrzucaj hamowanie silnikiem, zimny silnik i przejsciowe)</label>
+    <div class="grid3">
+      <div class="form-row"><label>Min. temp (&deg;C)</label><input id="cMinEct" type="number" min="40" max="100"></div>
       <div class="form-row"><label>Prog OK (&plusmn;%)</label><input id="cOk" type="number" step="0.5" min="2" max="15"></div>
-      <div class="form-row"><label>Prog alarmu (&plusmn;%)</label><input id="cWarn" type="number" step="0.5" min="5" max="30"></div>
+      <div class="form-row"><label>Alarm (&plusmn;%)</label><input id="cWarn" type="number" step="0.5" min="5" max="30"></div>
     </div>
     <div class="form-row">
       <label>Czestotliwosc zapisu CSV</label>
@@ -280,7 +332,7 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
   </div>
 
   <div class="card">
-    <h3>Sieci WiFi (otwarta, bez hasla)</h3>
+    <h3>Siec WiFi (otwarta, bez hasla)</h3>
     <div class="form-row"><label>Nazwa sieci WiFi (SSID)</label><input id="cSsid" maxlength="32"></div>
     <div id="cfgMsg" style="font-size:13px;margin:6px 0;min-height:18px"></div>
     <button class="btn pri" style="width:100%" onclick="saveSettings()">Zapisz ustawienia</button>
@@ -292,14 +344,23 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
 <nav class="bnav">
   <button class="act" onclick="showTab('live',this)">NA ZYWO</button>
   <button onclick="showTab('map',this)">MAPA STAG</button>
-  <button onclick="showTab('files',this)">PLIKI / LOGI</button>
-  <button onclick="showTab('cfg',this)">USTAWIENIA</button>
+  <button onclick="showTab('files',this)">PLIKI</button>
+  <button onclick="showTab('dtc',this)">DTC</button>
+  <button onclick="showTab('cfg',this)">USTAW.</button>
 </nav>
 
 <script>
 const RPM_LABELS=['<1000','1000-1800','1800-2600','2600-3500','3500-4500','>4500'];
 const MAP_LABELS=['<0.30','0.30-0.45','0.45-0.60','0.60-0.75','0.75-0.90','>0.90'];
-let S={tab:'live',logging:false,demo:false,hmView:'lpg1',hmData:null,hist:[],anaRows:[],anaFilter:'ALL',anaHm:'b1',anaName:''};
+const MIN_RELIABLE_SAMPLES=15;
+
+let S={
+  tab:'live',logging:false,demo:false,
+  hmView:'lpg1',hmData:null,hist:[],
+  filesCache:[],
+  anaLpgRows:[],anaPbRows:null,anaHm:'lpg1',anaName:'',anaTwoFile:false,
+  dtcTimer:null
+};
 
 function $(id){return document.getElementById(id);}
 function fmtSign(v,d=1){if(v===null||v===undefined||Number.isNaN(v))return '--';return (v>0?'+':'')+Number(v).toFixed(d)+'%';}
@@ -328,22 +389,15 @@ function showTab(name,btn){
   if(btn)btn.classList.add('act');
   if(name==='map')fetchHeatmap();
   if(name==='files')loadFiles();
+  if(name==='dtc')fetchDtc();
   if(name==='cfg')loadSettings();
 }
 
-async function api(url,opts){
-  return fetch(url,opts);
-}
-
+async function api(url,opts){return fetch(url,opts);}
 async function postForm(url,obj){
-  const body=new URLSearchParams(obj).toString();
-  return api(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});
+  return api(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(obj).toString()});
 }
-
-function syncTime(){
-  const ep=Math.floor(Date.now()/1000);
-  postForm('/api/time',{epoch:String(ep)}).catch(()=>{});
-}
+function syncTime(){postForm('/api/time',{epoch:String(Math.floor(Date.now()/1000))}).catch(()=>{});}
 
 function bannerClass(st){
   if(st===6)return 'banner s-lean';
@@ -354,11 +408,7 @@ function bannerClass(st){
   if(st===1)return 'banner s-ol';
   return 'banner';
 }
-
-function trimToPctPos(v){
-  const c=Math.max(-25,Math.min(25,v||0));
-  return 50+(c/25)*48;
-}
+function trimToPctPos(v){return 50+(Math.max(-25,Math.min(25,v||0))/25)*48;}
 
 async function pollLive(){
   try{
@@ -369,7 +419,7 @@ async function pollLive(){
 
     const pEcu=$('pEcu');
     if(d.demo){pEcu.textContent='DEMO 3.6';pEcu.className='pill demo';}
-    else if(d.ecu){pEcu.textContent='ECU '+d.baud+'k';pEcu.className='pill ok';}
+    else if(d.ecu){pEcu.textContent='ECU '+d.baud+'k'+(d.sys.turbo?' T':'');pEcu.className='pill ok';}
     else{pEcu.textContent='BRAK CAN';pEcu.className='pill';}
 
     const pRec=$('pRec');
@@ -405,8 +455,7 @@ async function pollLive(){
       $('bDiff').textContent=fmtSign(d.mix.bDiff)+(d.mix.imb?' (UWAGA!)':'');
       db.className=d.mix.imb?'diff-bar warn':'diff-bar';
     }else{
-      $('bDiff').textContent='--';
-      db.className='diff-bar';
+      $('bDiff').textContent='--';db.className='diff-bar';
     }
 
     $('vMapBar').textContent=d.eng.hasMap?d.eng.mapBar.toFixed(2)+' bar':'--';
@@ -416,6 +465,9 @@ async function pollLive(){
     $('vLoad').textContent=d.eng.hasLoad?d.eng.load.toFixed(0):'--';
     $('vThr').textContent=d.eng.hasThr?d.eng.thr.toFixed(0):'--';
     $('vSpd').textContent=d.eng.hasSpd?Math.round(d.eng.spd):'--';
+    $('vTim').textContent=d.eng.hasTim?d.eng.tim.toFixed(1):'--';
+    $('vVolt').textContent=d.eng.hasVolt?d.eng.volt.toFixed(2):'--';
+    $('vFltAcc').textContent=String(d.flt.acc||0);
     $('canInfo').textContent='RX:'+d.sys.rx+' TX:'+d.sys.tx+' Bat:'+d.sys.batt+'%';
 
     $('btnRec').textContent=d.log.on?'Zatrzymaj zapis':'Start zapisu CSV';
@@ -436,28 +488,22 @@ async function fetchHistory(){
 }
 
 function drawChart(canvasId,pts){
-  const cv=$(canvasId);
-  if(!cv)return;
+  const cv=$(canvasId);if(!cv)return;
   const ctx=cv.getContext('2d');
   const W=cv.width,H=cv.height;
   ctx.clearRect(0,0,W,H);
   const padL=36,padR=8,padT=10,padB=16,pw=W-padL-padR,ph=H-padT-padB;
   const yOf=v=>padT+ph*(1-(Math.max(-25,Math.min(25,v))+25)/50);
 
-  // +/-5% green zone
   ctx.fillStyle='rgba(34,197,94,0.12)';
   ctx.fillRect(padL,yOf(5),pw,yOf(-5)-yOf(5));
-
-  // Grid lines
-  ctx.font='11px sans-serif';
-  ctx.fillStyle='#94a3b8';
+  ctx.font='11px sans-serif';ctx.fillStyle='#94a3b8';
   [-20,-10,-5,0,5,10,20].forEach(g=>{
     const y=yOf(g);
     ctx.strokeStyle=(g===0)?'rgba(255,255,255,.35)':'rgba(148,163,184,.16)';
     ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();
     if(g%10===0||g===0)ctx.fillText((g>0?'+':'')+g+'%',2,y+4);
   });
-
   if(!pts||pts.length<2)return;
   const plot=(key,color,lw)=>{
     ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.beginPath();
@@ -475,7 +521,29 @@ function drawChart(canvasId,pts){
   plot('t1','#f8fafc',2.3);
 }
 
+// ============================================================================
+// Dual-bank Map Builders (LPG B1/B2, PB B1/B2, LPG-PB B1/B2, Asymmetry)
+// ============================================================================
+
+function deriveAllViews(lpgRaw,pbRaw){
+  // lpgRaw / pbRaw: 6x6 of {b1, n1, b2, n2}
+  const map6=fn=>Array.from({length:6},(_,r)=>Array.from({length:6},(_,c)=>fn(lpgRaw[r][c],pbRaw[r][c],r,c)));
+  const lpg1=map6(L=>({v:L.n1?L.b1:null,n:L.n1}));
+  const lpg2=map6(L=>({v:L.n2?L.b2:null,n:L.n2}));
+  const pb1 =map6((_,P)=>({v:P.n1?P.b1:null,n:P.n1}));
+  const pb2 =map6((_,P)=>({v:P.n2?P.b2:null,n:P.n2}));
+  const lpg_pb1=map6((L,P)=>{const n=Math.min(L.n1,P.n1);return {v:n?(L.b1-P.b1):null,n};});
+  const lpg_pb2=map6((L,P)=>{const n=Math.min(L.n2,P.n2);return {v:n?(L.b2-P.b2):null,n};});
+  const diff=map6(L=>{const n=Math.min(L.n1,L.n2);return {v:n?(L.b1-L.b2):null,n};});
+  const diff_pb=map6((L,P)=>{
+    const n=Math.min(L.n1,L.n2,P.n1,P.n2);
+    return {v:n?((L.b1-P.b1)-(L.b2-P.b2)):null,n};
+  });
+  return {lpg1,lpg2,pb1,pb2,lpg_pb1,lpg_pb2,diff,diff_pb};
+}
+
 function renderHeatmap(containerId,grid,isDiff){
+  let reliable=0,any=0;
   let h='<table class="hm"><thead><tr><th>RPM \\ MAP [bar]</th>';
   MAP_LABELS.forEach(m=>h+='<th>'+m+'</th>');
   h+='</tr></thead><tbody>';
@@ -486,40 +554,79 @@ function renderHeatmap(containerId,grid,isDiff){
       if(!cell||cell.n===0){
         h+='<td style="color:#475569">--</td>';
       }else{
+        any++;
+        const isLow=cell.n<MIN_RELIABLE_SAMPLES;
+        if(!isLow)reliable++;
         const bg=cellBg(cell.v,isDiff);
-        h+='<td style="background:'+bg+';font-weight:800">'+(cell.v>0?'+':'')+cell.v.toFixed(1)+'%<span class="n">n='+cell.n+'</span></td>';
+        h+='<td class="'+(isLow?'low':'')+'" style="background:'+bg+';font-weight:'+(isLow?'600':'800')+'">'
+          +(cell.v>0?'+':'')+cell.v.toFixed(1)+'%<span class="n">n='+cell.n+'</span></td>';
       }
     }
     h+='</tr>';
   }
   h+='</tbody></table>';
   $(containerId).innerHTML=h;
+  return {reliable,any};
 }
 
-function buildLiveGrid(view){
-  const g=[];
+function buildStagSummaryHtml(views,activeView){
+  const target=views[activeView];
+  // Compute weighted bank balance (B2 - B1 -> positive means Bank 2 is leaner than Bank 1 -> add % to Bank 2)
+  let sumDiff=0,wDiff=0,sumAdjDiff=0,wAdj=0;
+  const worst=[];
   for(let r=0;r<6;r++){
-    const row=[];
     for(let c=0;c<6;c++){
-      const L=S.hmData.lpg[r][c], P=S.hmData.pb[r][c];
-      let v=null,n=0;
-      if(view==='lpg1'){n=L[1];v=n?L[0]:null;}
-      else if(view==='lpg2'){n=L[3];v=n?L[2]:null;}
-      else if(view==='diff'){n=Math.min(L[1],L[3]);v=n?(L[0]-L[2]):null;}
-      else if(view==='lpg_pb'){n=Math.min(L[1],P[1]);v=n?(L[0]-P[0]):null;}
-      else if(view==='pb1'){n=P[1];v=n?P[0]:null;}
-      row.push({v,n});
+      const d=views.diff[r][c];
+      if(d.n>=5&&d.v!==null){sumDiff+=(-d.v)*d.n;wDiff+=d.n;}
+      const dp=views.diff_pb[r][c];
+      if(dp.n>=5&&dp.v!==null){sumAdjDiff+=(-dp.v)*dp.n;wAdj+=dp.n;}
+      const tc=target[r][c];
+      if(tc&&tc.n>=5&&tc.v!==null&&Math.abs(tc.v)>5){
+        worst.push({r,c,v:tc.v,n:tc.n,rel:tc.n>=MIN_RELIABLE_SAMPLES});
+      }
     }
-    g.push(row);
   }
-  return g;
+  if(!wDiff&&!worst.length)return '';
+  worst.sort((a,b)=>(b.rel-a.rel)||(Math.abs(b.v)-Math.abs(a.v)));
+  const lines=[];
+  if(wAdj>0){
+    const avg=sumAdjDiff/wAdj;
+    const hint=Math.abs(avg)<3?'banki rowne wzgledem PB':(avg>0?('podnies korekcje Bank 2 o ok. +'+avg.toFixed(1)+'%'):('obniz korekcje Bank 2 o ok. '+avg.toFixed(1)+'%'));
+    lines.push('<b>Korekcja bankow (LPG&minus;PB):</b> B2 wzgledem B1 = <b>'+fmtSign(avg)+'</b> &rarr; '+hint);
+  }else if(wDiff>0){
+    const avg=sumDiff/wDiff;
+    const hint=Math.abs(avg)<3?'banki w normie':(avg>0?('Bank 2 ubozszy o '+avg.toFixed(1)+'% &rarr; sprawdz korekcje B2/listwe'):('Bank 1 ubozszy o '+Math.abs(avg).toFixed(1)+'% &rarr; sprawdz korekcje B1/listwe'));
+    lines.push('<b>Balans bankow (LPG):</b> B2 wzgledem B1 = <b>'+fmtSign(avg)+'</b> &rarr; '+hint);
+  }
+  if(worst.length){
+    const top=worst.slice(0,3).map(x=>RPM_LABELS[x.r]+' / '+MAP_LABELS[x.c]+'b: <b>'+fmtSign(x.v)+'</b> (n='+x.n+(x.rel?'':'!')+')');
+    lines.push('<b>Najwieksze odchyly (widok aktywny):</b> '+top.join(' &bull; '));
+  }
+  return lines.join('<br>');
+}
+
+function liveApiToRaw(arr){
+  return arr.map(row=>row.map(c=>({b1:c[0],n1:c[1],b2:c[2],n2:c[3]})));
+}
+
+function renderLiveMap(){
+  if(!S.hmData)return;
+  const views=deriveAllViews(liveApiToRaw(S.hmData.lpg),liveApiToRaw(S.hmData.pb));
+  const isDiff=(S.hmView==='diff'||S.hmView==='diff_pb');
+  const cov=renderHeatmap('liveHmBox',views[S.hmView],isDiff);
+  $('liveCov').textContent='Pewne (>=15): '+cov.reliable+'/36';
+  const f=S.hmData.flt||{acc:0,ol:0,dfco:0,cold:0,tr:0};
+  $('liveFltBar').innerHTML='<span>Przyjeto: <strong>'+f.acc+'</strong></span><span>Odrzucono: OL='+f.ol+' | Ham.siln='+f.dfco+' | Zimny='+f.cold+' | Przejsc='+f.tr+'</span>';
+  const sumHtml=buildStagSummaryHtml(views,S.hmView);
+  $('liveSummary').innerHTML=sumHtml;
+  $('liveSummary').classList.toggle('hidden',!sumHtml);
 }
 
 async function fetchHeatmap(){
   try{
     const r=await api('/api/heatmap');
     S.hmData=await r.json();
-    renderHeatmap('liveHmBox',buildLiveGrid(S.hmView),S.hmView==='diff');
+    renderLiveMap();
   }catch(e){}
 }
 
@@ -527,7 +634,7 @@ function setHmView(v,btn){
   S.hmView=v;
   document.querySelectorAll('#liveHmTabs button').forEach(b=>b.classList.remove('act'));
   if(btn)btn.classList.add('act');
-  if(S.hmData)renderHeatmap('liveHmBox',buildLiveGrid(S.hmView),S.hmView==='diff');
+  renderLiveMap();
 }
 
 function downloadText(filename,text){
@@ -537,31 +644,37 @@ function downloadText(filename,text){
   document.body.appendChild(a);a.click();document.body.removeChild(a);
 }
 
-function formatStagMapCsv(title,gridB1,gridB2){
+function formatStagMapCsv(title,views){
   let out='# '+title+'\n';
-  out+='# Wartosc dodatnia (+) = UBOGO -> w STAG podnies mnoznik/mape 3D o tyle %\n';
-  out+='# Wartosc ujemna (-) = BOGATO -> w STAG obniz mnoznik/mape 3D o tyle %\n\n';
+  out+='# (+) = UBOGO -> w STAG 300-6 QMAX+ podnies mnoznik/mape 3D o tyle %\n';
+  out+='# (-) = BOGATO -> w STAG 300-6 QMAX+ obniz mnoznik/mape 3D o tyle %\n';
+  out+='# Uwaga: komorki oznaczone * maja mniej niz '+MIN_RELIABLE_SAMPLES+' probek\n\n';
   const emit=(label,g)=>{
     out+=label+'\nRPM\\MAP_bar;'+MAP_LABELS.join(';')+'\n';
     for(let r=0;r<6;r++){
       const vals=[];
       for(let c=0;c<6;c++){
         const cell=g[r][c];
-        vals.push(cell&&cell.n>0?((cell.v>0?'+':'')+cell.v.toFixed(1)+'% (n='+cell.n+')'):'');
+        vals.push(cell&&cell.n>0?((cell.v>0?'+':'')+cell.v.toFixed(1)+'% (n='+cell.n+(cell.n<MIN_RELIABLE_SAMPLES?'*':'')+')'):'');
       }
       out+=RPM_LABELS[r]+';'+vals.join(';')+'\n';
     }
     out+='\n';
   };
-  emit('BANK 1 (cyl. 1-3-5)',gridB1);
-  emit('BANK 2 (cyl. 2-4-6)',gridB2);
+  emit('LPG - BANK 1 (cyl. 1-3-5)',views.lpg1);
+  emit('LPG - BANK 2 (cyl. 2-4-6)',views.lpg2);
+  emit('ROZNICA LPG - PB - BANK 1 (cyl. 1-3-5)',views.lpg_pb1);
+  emit('ROZNICA LPG - PB - BANK 2 (cyl. 2-4-6)',views.lpg_pb2);
+  emit('PB WZORZEC - BANK 1 (cyl. 1-3-5)',views.pb1);
+  emit('PB WZORZEC - BANK 2 (cyl. 2-4-6)',views.pb2);
+  emit('ASYMETRIA BANKOW B1 - B2 (LPG)',views.diff);
   return out;
 }
 
 function exportLiveStagCsv(){
   if(!S.hmData)return;
-  const g1=buildLiveGrid('lpg1'), g2=buildLiveGrid('lpg2');
-  downloadText('mapa_stag_live.csv',formatStagMapCsv('Mapa STAG 300-6 QMAX+ (Live LPG)',g1,g2));
+  const views=deriveAllViews(liveApiToRaw(S.hmData.lpg),liveApiToRaw(S.hmData.pb));
+  downloadText('mapa_stag_live.csv',formatStagMapCsv('Mapa STAG 300-6 QMAX+ (Live)',views));
 }
 
 async function setFuel(m){await postForm('/api/fuel',{mode:m});pollLive();}
@@ -569,14 +682,24 @@ async function toggleLog(){await postForm(S.logging?'/api/log/stop':'/api/log/st
 async function toggleDemo(){await postForm('/api/demo',{enabled:S.demo?'0':'1'});pollLive();}
 async function resetStats(){await postForm('/api/stats/reset',{});fetchHeatmap();fetchHistory();}
 
+// ============================================================================
+// Files, 2-File PB vs LPG Comparator & Strict Filtered CSV Analyzer
+// ============================================================================
+
 async function loadFiles(){
   try{
     const r=await api('/api/files');
     const j=await r.json();
+    S.filesCache=j.files||[];
     $('stInfo').textContent=j.backend+' ('+(j.freeKB/1024).toFixed(1)+' / '+(j.totalKB/1024).toFixed(1)+' MB wolne)';
     const box=$('filesList');
-    if(!j.files.length){box.innerHTML='<p style="color:var(--mut)">Brak zapisanych plikow jazdy.</p>';return;}
-    box.innerHTML=j.files.map(f=>`
+    const opts=S.filesCache.map(f=>`<option value="${f.name}">${f.name} (${(f.size/1024).toFixed(1)} KB)</option>`).join('');
+    $('cmpPb').innerHTML=opts||'<option value="">-- brak plikow --</option>';
+    $('cmpLpg').innerHTML=opts||'<option value="">-- brak plikow --</option>';
+    if(S.filesCache.length>=2)$('cmpPb').selectedIndex=1;
+
+    if(!S.filesCache.length){box.innerHTML='<p style="color:var(--mut)">Brak zapisanych plikow jazdy.</p>';return;}
+    box.innerHTML=S.filesCache.map(f=>`
       <div class="file-row">
         <div>
           <div class="fn">${f.name} ${f.active?'<span class="pill rec">AKTYWNY</span>':''}</div>
@@ -594,7 +717,7 @@ async function loadFiles(){
 async function delFile(name){
   if(!confirm('Usunac plik '+name+'?'))return;
   const r=await postForm('/api/files/delete',{name});
-  if(!r.ok){alert(await r.text());}
+  if(!r.ok)alert(await r.text());
   loadFiles();
 }
 
@@ -606,68 +729,132 @@ function parseDriveCsv(text){
   if(lines.length<2)return [];
   const hdr=lines[0].split(',');
   const idx=k=>hdr.indexOf(k);
-  const iFuel=idx('fuel_mode'),iRpm=idx('rpm'),iMap=idx('map_kpa'),iLoad=idx('load_pct'),
-        iT1=idx('total1_pct'),iT2=idx('total2_pct'),iS1=idx('stft1_pct'),
-        iO1=idx('o2_b1s1_v'),iO2=idx('o2_b2s1_v'),iSt=idx('mixture_state'),iFs=idx('fuel_status1');
+  const iMs=idx('elapsed_ms'),iFuel=idx('fuel_mode'),iRpm=idx('rpm'),iMap=idx('map_kpa'),iLoad=idx('load_pct'),
+        iSpd=idx('speed_kmh'),iThr=idx('throttle_pct'),iEct=idx('coolant_c'),
+        iT1=idx('total1_pct'),iT2=idx('total2_pct'),iS1=idx('stft1_pct'),iS2=idx('stft2_pct'),
+        iO1=idx('o2_b1s1_v'),iO2=idx('o2_b2s1_v'),iSt=idx('mixture_state'),
+        iFs1=idx('fuel_status1'),iFs2=idx('fuel_status2');
   const rows=[];
   for(let i=1;i<lines.length;i++){
     const c=lines[i].split(',');
     if(c.length<8)continue;
     const pf=j=>(j>=0&&c[j]!==''&&c[j]!==undefined)?parseFloat(c[j]):null;
     rows.push({
-      fuel:iFuel>=0?(c[iFuel]||'LPG'):'LPG',
-      rpm:pf(iRpm),map:pf(iMap),load:pf(iLoad),
-      t1:pf(iT1),t2:pf(iT2),s1:pf(iS1),
+      ms:pf(iMs),fuel:iFuel>=0?(c[iFuel]||'LPG'):'LPG',
+      rpm:pf(iRpm),map:pf(iMap),load:pf(iLoad),spd:pf(iSpd),thr:pf(iThr),ect:pf(iEct),
+      t1:pf(iT1),t2:pf(iT2),s1:pf(iS1),s2:pf(iS2),
       o1:pf(iO1),o2:pf(iO2),
-      st:iSt>=0?c[iSt]:'',fs:iFs>=0?c[iFs]:''
+      st:iSt>=0?c[iSt]:'',fs1:iFs1>=0?c[iFs1]:'',fs2:iFs2>=0?c[iFs2]:''
     });
   }
   return rows;
 }
 
-function computeCsvMaps(rows,fuelFilter){
-  const mk=()=>Array.from({length:6},()=>Array.from({length:6},()=>({s:0,n:0})));
-  const b1=mk(),b2=mk(),lpg1=mk(),pb1=mk();
-  let rich=0,ok=0,lean=0,sum1=0,n1=0,sum2=0,n2=0,maxImb=0,minWotO2=null;
-  const chartPts=[];
+function isRowStrictClosed(r){
+  const cl=s=>!s||s==='CLOSED'||s==='CL-BLAD';
+  if(r.fs1&&!cl(r.fs1))return false;
+  if(r.fs2&&!cl(r.fs2))return false;
+  if(r.thr!==null&&r.thr>=82&&r.s1!==null&&Math.abs(r.s1)<0.01&&(r.s2===null||Math.abs(r.s2)<0.01))return false;
+  return true;
+}
+
+function isRowDfco(r){
+  if(r.rpm!==null&&r.rpm>1100&&r.map!==null&&r.map<=26)return true;
+  if(r.rpm!==null&&r.rpm>1200&&r.spd!==null&&r.spd>10&&r.load!==null&&r.load<14)return true;
+  return false;
+}
+
+function accumulateRowsIntoGrid(rows,grid,opts,forcedFuel,metrics){
+  let lastNonClosedMs=null,prev=null;
   const step=Math.max(1,Math.floor(rows.length/240));
   rows.forEach((r,i)=>{
-    const closed=!r.fs||r.fs==='CLOSED'||r.fs==='CL-BLAD';
     const mapVal=r.map!==null?r.map:r.load;
-    if(closed&&r.rpm!==null&&r.rpm>400&&mapVal!==null&&r.t1!==null){
+    if(metrics&&i%step===0)metrics.chartPts.push({t1:r.t1,t2:r.t2,s1:r.s1});
+    if(metrics&&r.fs1==='OL-OBC'&&mapVal!==null&&mapVal>=75){
+      [r.o1,r.o2].forEach(ov=>{if(ov!==null&&(metrics.minWotO2===null||ov<metrics.minWotO2))metrics.minWotO2=ov;});
+    }
+
+    const ms=(r.ms!==null)?r.ms:(i*200);
+    const closed=isRowStrictClosed(r);
+    if(!closed){
+      lastNonClosedMs=ms;
+      metrics.flt.ol++;
+      prev={ms,map:r.map,thr:r.thr};
+      return;
+    }
+    if(opts.stagFilter&&isRowDfco(r)){
+      lastNonClosedMs=ms;
+      metrics.flt.dfco++;
+      prev={ms,map:r.map,thr:r.thr};
+      return;
+    }
+    if(lastNonClosedMs!==null&&(ms-lastNonClosedMs)<1500){
+      metrics.flt.ol++;
+      prev={ms,map:r.map,thr:r.thr};
+      return;
+    }
+    if(opts.stagFilter&&r.ect!==null&&r.ect<opts.minEct){
+      metrics.flt.cold++;
+      prev={ms,map:r.map,thr:r.thr};
+      return;
+    }
+    if(opts.stagFilter&&prev){
+      const dt=(ms-prev.ms)/1000;
+      if(dt>=0.05&&dt<=2.5){
+        const dm=(r.map!==null&&prev.map!==null)?Math.abs(r.map-prev.map)/dt:0;
+        const dth=(r.thr!==null&&prev.thr!==null)?Math.abs(r.thr-prev.thr)/dt:0;
+        if(dm>8||dth>10){
+          metrics.flt.tr++;
+          prev={ms,map:r.map,thr:r.thr};
+          return;
+        }
+      }
+    }
+    prev={ms,map:r.map,thr:r.thr};
+
+    const fuelTag=forcedFuel||r.fuel||'LPG';
+    const targetGrid=(fuelTag==='PB')?grid.pb:grid.lpg;
+    if(r.rpm!==null&&r.rpm>400&&mapVal!==null){
       const rb=rpmBin(r.rpm),mb=mapBin(mapVal);
-      if(r.fuel==='PB'){pb1[rb][mb].s+=r.t1;pb1[rb][mb].n++;}
-      else{lpg1[rb][mb].s+=r.t1;lpg1[rb][mb].n++;}
+      if(r.t1!==null){targetGrid[rb][mb].s1+=r.t1;targetGrid[rb][mb].n1++;}
+      if(r.t2!==null){targetGrid[rb][mb].s2+=r.t2;targetGrid[rb][mb].n2++;}
+      metrics.flt.acc++;
     }
-    if(fuelFilter!=='ALL'&&r.fuel!==fuelFilter)return;
-    if(i%step===0)chartPts.push({t1:r.t1,t2:r.t2,s1:r.s1});
-    if(r.st.includes('BOGATO'))rich++;
-    else if(r.st.includes('UBOGO'))lean++;
-    else if(r.st==='OK')ok++;
-    if(closed&&r.t1!==null){sum1+=r.t1;n1++;}
-    if(closed&&r.t2!==null){sum2+=r.t2;n2++;}
-    if(closed&&r.t1!==null&&r.t2!==null){
-      const d=Math.abs(r.t1-r.t2);if(d>maxImb)maxImb=d;
-    }
-    if(r.fs==='OL-OBC'&&mapVal!==null&&mapVal>=75){
-      [r.o1,r.o2].forEach(ov=>{if(ov!==null&&(minWotO2===null||ov<minWotO2))minWotO2=ov;});
-    }
-    if(closed&&r.rpm!==null&&r.rpm>400&&mapVal!==null){
-      const rb=rpmBin(r.rpm),mb=mapBin(mapVal);
-      if(r.t1!==null){b1[rb][mb].s+=r.t1;b1[rb][mb].n++;}
-      if(r.t2!==null){b2[rb][mb].s+=r.t2;b2[rb][mb].n++;}
+    if(fuelTag==='LPG'||!forcedFuel){
+      if(r.st.includes('BOGATO'))metrics.rich++;
+      else if(r.st.includes('UBOGO'))metrics.lean++;
+      else if(r.st==='OK')metrics.ok++;
+      if(r.t1!==null){metrics.sum1+=r.t1;metrics.n1++;}
+      if(r.t2!==null){metrics.sum2+=r.t2;metrics.n2++;}
+      if(r.t1!==null&&r.t2!==null){
+        const d=Math.abs(r.t1-r.t2);if(d>metrics.maxImb)metrics.maxImb=d;
+      }
     }
   });
-  const fin=m=>m.map(row=>row.map(c=>({v:c.n?c.s/c.n:null,n:c.n})));
-  const g1=fin(b1),g2=fin(b2),gl=fin(lpg1),gp=fin(pb1);
-  const gDiff=g1.map((row,r)=>row.map((c,col)=>({
-    v:(c.n&&g2[r][col].n)?(c.v-g2[r][col].v):null,n:Math.min(c.n,g2[r][col].n)
-  })));
-  const gLpgPb=gl.map((row,r)=>row.map((c,col)=>({
-    v:(c.n&&gp[r][col].n)?(c.v-gp[r][col].v):null,n:Math.min(c.n,gp[r][col].n)
-  })));
-  return {g1,g2,gDiff,gLpgPb,chartPts,rich,ok,lean,
-          avg1:n1?sum1/n1:null,avg2:n2?sum2/n2:null,maxImb,minWotO2,total:rich+ok+lean};
+}
+
+function computeAnalysis(lpgRows,pbRows,stagFilter,minEct){
+  const mk=()=>Array.from({length:6},()=>Array.from({length:6},()=>({s1:0,n1:0,s2:0,n2:0})));
+  const grids={lpg:mk(),pb:mk()};
+  const metrics={chartPts:[],rich:0,ok:0,lean:0,sum1:0,n1:0,sum2:0,n2:0,maxImb:0,minWotO2:null,
+                 flt:{acc:0,ol:0,dfco:0,cold:0,tr:0}};
+  const opts={stagFilter,minEct:minEct||80};
+  if(pbRows){
+    accumulateRowsIntoGrid(pbRows,grids,opts,'PB',metrics);
+    metrics.chartPts=[];
+    accumulateRowsIntoGrid(lpgRows,grids,opts,'LPG',metrics);
+  }else{
+    accumulateRowsIntoGrid(lpgRows,grids,opts,null,metrics);
+  }
+  const fin=g=>g.map(row=>row.map(c=>({b1:c.n1?c.s1/c.n1:0,n1:c.n1,b2:c.n2?c.s2/c.n2:0,n2:c.n2})));
+  const views=deriveAllViews(fin(grids.lpg),fin(grids.pb));
+  return {
+    views,chartPts:metrics.chartPts,flt:metrics.flt,
+    rich:metrics.rich,ok:metrics.ok,lean:metrics.lean,total:metrics.rich+metrics.ok+metrics.lean,
+    avg1:metrics.n1?metrics.sum1/metrics.n1:null,
+    avg2:metrics.n2?metrics.sum2/metrics.n2:null,
+    maxImb:metrics.maxImb,minWotO2:metrics.minWotO2
+  };
 }
 
 let lastAna=null;
@@ -676,21 +863,39 @@ async function analyzeFile(name){
   $('anaName').textContent=name+' (wczytywanie...)';
   try{
     const r=await api('/api/files/download?inline=1&name='+encodeURIComponent(name));
-    const txt=await r.text();
+    S.anaLpgRows=parseDriveCsv(await r.text());
+    S.anaPbRows=null;
+    S.anaTwoFile=false;
     S.anaName=name;
-    S.anaRows=parseDriveCsv(txt);
-    $('anaName').textContent=name+' ('+S.anaRows.length+' wierszy)';
+    $('anaName').textContent=name+' ('+S.anaLpgRows.length+' wierszy)';
     renderAnalysis();
     $('anaCard').scrollIntoView({behavior:'smooth'});
   }catch(e){$('anaName').textContent='Blad odczytu pliku';}
 }
 
-function setAnaFilter(f,btn){
-  S.anaFilter=f;
-  document.querySelectorAll('#anaFuelTabs button').forEach(b=>b.classList.remove('act'));
-  if(btn)btn.classList.add('act');
-  renderAnalysis();
+async function compareTwoFiles(){
+  const pbName=$('cmpPb').value,lpgName=$('cmpLpg').value;
+  if(!pbName||!lpgName){alert('Wybierz oba pliki (PB i LPG)');return;}
+  $('anaCard').classList.remove('hidden');
+  $('anaName').textContent='Wczytywanie '+pbName+' vs '+lpgName+'...';
+  try{
+    const [rPb,rLpg]=await Promise.all([
+      api('/api/files/download?inline=1&name='+encodeURIComponent(pbName)),
+      api('/api/files/download?inline=1&name='+encodeURIComponent(lpgName))
+    ]);
+    S.anaPbRows=parseDriveCsv(await rPb.text());
+    S.anaLpgRows=parseDriveCsv(await rLpg.text());
+    S.anaTwoFile=true;
+    S.anaName=lpgName+'_vs_'+pbName;
+    $('anaName').textContent='LPG: '+lpgName+' vs PB: '+pbName;
+    // Switch directly to LPG-PB B1 tab
+    S.anaHm='lpg_pb1';
+    document.querySelectorAll('#anaHmTabs button').forEach(b=>b.classList.toggle('act',b.textContent.includes('PB B1')&&b.textContent.includes('LPG')));
+    renderAnalysis();
+    $('anaCard').scrollIntoView({behavior:'smooth'});
+  }catch(e){$('anaName').textContent='Blad wczytywania plikow';}
 }
+
 function setAnaHm(h,btn){
   S.anaHm=h;
   document.querySelectorAll('#anaHmTabs button').forEach(b=>b.classList.remove('act'));
@@ -699,27 +904,75 @@ function setAnaHm(h,btn){
 }
 
 function renderAnalysis(){
-  const a=computeCsvMaps(S.anaRows,S.anaFilter);
+  if(!S.anaLpgRows.length)return;
+  const useFilt=$('anaFiltChk').checked;
+  const a=computeAnalysis(S.anaLpgRows,S.anaPbRows,useFilt,80);
   lastAna=a;
+  const f=a.flt;
+  const isDiff=(S.anaHm==='diff'||S.anaHm==='diff_pb');
+  const cov=renderHeatmap('anaHmBox',a.views[S.anaHm],isDiff);
+  $('anaFltBar').innerHTML='<span>Przyjeto: <strong>'+f.acc+'</strong> (Pewne komorki: '+cov.reliable+'/36)</span>'
+    +'<span>Odrzucono: OL='+f.ol+' | Ham.siln='+f.dfco+' | Zimny='+f.cold+' | Przejsc='+f.tr+'</span>';
   const pct=x=>a.total?Math.round(x*100/a.total)+'%':'--';
   $('anaKpi').innerHTML=`
-    <div class="m"><div class="k">Sr. Bank 1</div><div class="v ${clsTrim(a.avg1)}">${fmtSign(a.avg1)}</div></div>
-    <div class="m"><div class="k">Sr. Bank 2</div><div class="v ${clsTrim(a.avg2)}">${fmtSign(a.avg2)}</div></div>
-    <div class="m"><div class="k">Max B1−B2</div><div class="v">${a.maxImb.toFixed(1)}%</div></div>
+    <div class="m"><div class="k">Sr. Bank 1 (CL)</div><div class="v ${clsTrim(a.avg1)}">${fmtSign(a.avg1)}</div></div>
+    <div class="m"><div class="k">Sr. Bank 2 (CL)</div><div class="v ${clsTrim(a.avg2)}">${fmtSign(a.avg2)}</div></div>
+    <div class="m"><div class="k">Max B1&minus;B2</div><div class="v">${a.maxImb.toFixed(1)}%</div></div>
     <div class="m"><div class="k">BOGATO</div><div class="v c-rich">${pct(a.rich)}</div></div>
     <div class="m"><div class="k">OK (&plusmn;5%)</div><div class="v c-ok">${pct(a.ok)}</div></div>
-    <div class="m"><div class="k">UBOGO / O2 but</div><div class="v c-lean">${pct(a.lean)}${a.minWotO2!==null?' / '+a.minWotO2.toFixed(2)+'V':''}</div></div>
+    <div class="m"><div class="k">UBOGO / min O2 but</div><div class="v c-lean">${pct(a.lean)}${a.minWotO2!==null?' / '+a.minWotO2.toFixed(2)+'V':''}</div></div>
   `;
   drawChart('anaChart',a.chartPts);
-  const mapObj=S.anaHm==='b1'?a.g1:S.anaHm==='b2'?a.g2:S.anaHm==='bdiff'?a.gDiff:a.gLpgPb;
-  renderHeatmap('anaHmBox',mapObj,S.anaHm==='bdiff');
+  const sumHtml=buildStagSummaryHtml(a.views,S.anaHm);
+  $('anaSummary').innerHTML=sumHtml;
+  $('anaSummary').classList.toggle('hidden',!sumHtml);
 }
 
 function exportAnalyzedStagCsv(){
   if(!lastAna)return;
-  const base=(S.anaName||'log').replace(/\.csv$/i,'');
-  downloadText(base+'_STAG_mapa.csv',formatStagMapCsv('Analiza STAG 300-6 QMAX+ z pliku '+S.anaName,lastAna.g1,lastAna.g2));
+  const base=(S.anaName||'log').replace(/\.csv/gi,'');
+  downloadText(base+'_STAG_mapy.csv',formatStagMapCsv('Analiza STAG 300-6 QMAX+ ('+S.anaName+')',lastAna.views));
 }
+
+// ============================================================================
+// OBD-II DTC (Mode 03 / 07 / 04)
+// ============================================================================
+
+async function fetchDtc(){
+  try{
+    const r=await api('/api/dtc');
+    const j=await r.json();
+    $('dtcMsg').textContent=j.msg||'--';
+    const renderList=(elId,arr,isPend)=>{
+      if(!j.hasRes){$(elId).innerHTML='<p style="color:var(--mut);font-size:13px">Kliknij Odczytaj bledy</p>';return;}
+      if(!arr.length){$(elId).innerHTML='<p class="c-ok" style="font-size:13px;font-weight:700">Brak bledow</p>';return;}
+      $(elId).innerHTML=arr.map(x=>`<div class="dtc-row"><span class="dtc-code ${isPend?'pend':''}">${x.c}</span><div>${x.d}</div></div>`).join('');
+    };
+    renderList('dtcStored',j.stored||[],false);
+    renderList('dtcPending',j.pending||[],true);
+    if(j.busy){
+      clearTimeout(S.dtcTimer);
+      S.dtcTimer=setTimeout(fetchDtc,350);
+    }
+  }catch(e){}
+}
+
+async function readDtc(){
+  $('dtcMsg').textContent='Wysylam zapytanie Mode 03 / 07...';
+  await postForm('/api/dtc/read',{});
+  setTimeout(fetchDtc,250);
+}
+
+async function clearDtc(){
+  if(!confirm('Skasowac wszystkie bledy DTC w ECU (Mode 04)? Spowoduje to tez zgaszenie Check Engine i wyzerowanie monitorow gotowosci.'))return;
+  $('dtcMsg').textContent='Wysylam kasowanie Mode 04...';
+  await postForm('/api/dtc/clear',{});
+  setTimeout(fetchDtc,300);
+}
+
+// ============================================================================
+// Settings
+// ============================================================================
 
 async function loadSettings(){
   try{
@@ -728,6 +981,9 @@ async function loadSettings(){
     $('cBaud').value=String(c.canBaud);
     $('cId').value=String(c.canId);
     $('cSwap').checked=!!c.swapPins;
+    $('cTurbo').checked=!!c.turboObd;
+    $('cStagFilt').checked=!!c.stagFilt;
+    $('cMinEct').value=c.minEct;
     $('cOk').value=c.okThr;
     $('cWarn').value=c.warnThr;
     $('cInt').value=String(c.logMs);
@@ -743,9 +999,10 @@ async function saveSettings(){
   try{
     const p={
       canBaud:$('cBaud').value,canId:$('cId').value,swapPins:$('cSwap').checked?'1':'0',
-      okThr:$('cOk').value,warnThr:$('cWarn').value,logMs:$('cInt').value,
-      autoLog:$('cAutoLog').checked?'1':'0',buzzer:$('cBuz').checked?'1':'0',
-      ssid:$('cSsid').value
+      turboObd:$('cTurbo').checked?'1':'0',stagFilt:$('cStagFilt').checked?'1':'0',
+      minEct:$('cMinEct').value,okThr:$('cOk').value,warnThr:$('cWarn').value,
+      logMs:$('cInt').value,autoLog:$('cAutoLog').checked?'1':'0',
+      buzzer:$('cBuz').checked?'1':'0',ssid:$('cSsid').value
     };
     const r=await postForm('/api/settings',p);
     $('cfgMsg').textContent=await r.text();

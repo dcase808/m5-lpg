@@ -34,6 +34,9 @@ private:
     void handleLive();
     void handleHistory();
     void handleHeatmap();
+    void handleDtcGet();
+    void handleDtcRead();
+    void handleDtcClear();
     void handleFuelMode();
     void handleDemoMode();
     void handleLogStart();

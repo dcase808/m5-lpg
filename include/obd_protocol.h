@@ -18,6 +18,7 @@ enum Pid : uint8_t {
     PID_MAP              = 0x0B, // Intake manifold absolute pressure (kPa) - key for STAG 3D map
     PID_RPM              = 0x0C, // Engine RPM
     PID_SPEED            = 0x0D, // Vehicle speed (km/h)
+    PID_TIMING_ADV       = 0x0E, // Timing advance (deg before TDC)
     PID_IAT              = 0x0F, // Intake air temp (C)
     PID_MAF              = 0x10, // MAF air flow rate (g/s) (if equipped)
     PID_THROTTLE         = 0x11, // Throttle position (%)
@@ -27,6 +28,7 @@ enum Pid : uint8_t {
     PID_O2_WR_B1S1_V     = 0x24, // Wideband O2 Bank 1 Sensor 1 (Lambda + V)
     PID_O2_WR_B1S1_I     = 0x34, // Wideband O2 Bank 1 Sensor 1 (Lambda + mA)
     PID_SUPPORTED_40     = 0x40, // Supported PIDs [41-60]
+    PID_CTRL_VOLT        = 0x42, // Control module voltage (V)
     PID_CMD_EQUIV_RATIO  = 0x44  // Commanded air-fuel equivalence ratio (Lambda)
 };
 
@@ -59,41 +61,97 @@ struct CanFrame {
 struct DecodedPid {
     uint8_t pid;
     uint32_t ecuId;
-    float value;      // Primary decoded float value (or O2 voltage / lambda)
+    float value;      // Primary decoded float value
     float auxValue;   // Secondary value (e.g. fuel sys 2, O2 STFT, wideband V/mA)
     uint32_t rawMask; // Used for PID_SUPPORTED_00 / 20 / 40
     bool valid;
 };
 
-// Build an ISO 15765-4 Mode 01 request frame for the given PID
-CanFrame buildMode01Request(uint8_t pid, bool extended29);
+// ============================================================================
+// Mode 01 Request Builders & Response Parser
+// ============================================================================
 
-// Build a direct physical request to 11-bit PCM (0x7E0)
+CanFrame buildMode01Request(uint8_t pid, bool extended29);
 CanFrame buildPcmMode01Request(uint8_t pid);
 
-// Check whether a CAN ID is a valid OBD-II ECU response ID
+// Mode 03 (Stored DTC), Mode 07 (Pending DTC), Mode 04 (Clear DTC)
+CanFrame buildServiceRequest(uint8_t mode, bool extended29, bool directPcm11 = false);
+
+// ISO 15765-2 Flow Control frame (CTS) addressed to the responding ECU
+CanFrame buildFlowControl(uint32_t ecuRespId, bool extended29);
+
 bool isObdResponseId(uint32_t id, bool extended);
-
-// Expected payload data byte count for a supported Mode 01 PID (0 if unknown)
 uint8_t expectedDataBytes(uint8_t pid);
-
-// Decode a Mode 01 single-frame response
 bool parseMode01Response(const CanFrame& frame, uint8_t expectedPid, DecodedPid& out);
-
-// Check if a PID is marked supported in the 32-bit bitmasks from PID 0x00 / 0x20 / 0x40
 bool isPidSupported(uint32_t mask00, uint32_t mask20, uint32_t mask40, uint8_t pid);
 
-// Pure conversion helpers (SAE J1979)
+// ============================================================================
+// ISO 15765-2 Single/Multi-Frame Reassembler & DTC Decoding (Mode 03 / 07 / 04)
+// ============================================================================
+
+enum IsoTpResult : uint8_t {
+    ISOTP_IGNORED    = 0, // Unrelated frame
+    ISOTP_NEED_FC    = 1, // First Frame received -> caller should send Flow Control
+    ISOTP_IN_PROGRESS = 2, // Consecutive Frame accepted, waiting for more
+    ISOTP_COMPLETE   = 3, // Full payload available in payload()/length()
+    ISOTP_ERROR      = 4  // Sequence error or buffer overflow
+};
+
+class IsoTpReassembler {
+public:
+    static constexpr size_t MAX_PAYLOAD = 128;
+
+    IsoTpReassembler();
+    void reset(uint32_t filterEcuId = 0);
+    IsoTpResult feed(const CanFrame& frame);
+
+    const uint8_t* payload() const { return buf_; }
+    size_t length() const { return receivedLen_; }
+    uint32_t ecuId() const { return ecuId_; }
+    bool isComplete() const { return complete_; }
+
+private:
+    uint8_t buf_[MAX_PAYLOAD];
+    uint16_t expectedLen_;
+    uint16_t receivedLen_;
+    uint8_t nextSeq_;
+    uint32_t filterEcuId_;
+    uint32_t ecuId_;
+    bool active_;
+    bool complete_;
+};
+
+struct DtcCode {
+    char code[6]; // e.g. "P0171"
+};
+
+constexpr size_t MAX_DTCS = 16;
+
+// Decode a single 2-byte OBD-II DTC (returns false for 0x0000 padding)
+bool decodeDtcBytes(uint8_t b0, uint8_t b1, char out[6]);
+
+// Parse ISO 15765-4 Mode 03 (respSvc=0x43) or Mode 07 (respSvc=0x47) payload into DtcCode array
+size_t parseDtcPayload(const uint8_t* payload, size_t len, uint8_t expectedRespSvc,
+                       DtcCode* outCodes, size_t maxCodes);
+
+// Built-in Polish description for common Dodge 3.6 ERB / LPG OBD-II DTCs
+const char* dtcDescriptionPl(const char* code);
+
+// ============================================================================
+// Pure Conversion Helpers (SAE J1979)
+// ============================================================================
+
 float decodeFuelTrimPct(uint8_t a);
 float decodeRpm(uint8_t a, uint8_t b);
 float decodePercent255(uint8_t a);
 float decodeTempC(uint8_t a);
+float decodeTimingAdvDeg(uint8_t a);
+float decodeCtrlVoltageV(uint8_t a, uint8_t b);
 float decodeMafGs(uint8_t a, uint8_t b);
 float decodeO2Voltage(uint8_t a);
 float decodeWidebandLambda(uint8_t a, uint8_t b);
 float decodeCommandedLambda(uint8_t a, uint8_t b);
 
-// Human-readable Polish/short labels for PID 0x03 Fuel System Status
 const char* fuelSystemStatusShort(uint8_t status);
 const char* fuelSystemStatusDescPl(uint8_t status);
 bool isClosedLoopStatus(uint8_t status);

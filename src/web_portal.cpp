@@ -41,12 +41,10 @@ bool WebPortal::begin(AppSettings& settings, CanObd& obd, DataLogger& logger) {
     IPAddress mask(255, 255, 255, 0);
     WiFi.softAPConfig(ip, ip, mask);
 
-    // Open WiFi AP (no password required)
     if (!WiFi.softAP(settings_->apSsid, nullptr, 1, 0, 4)) {
         return false;
     }
 
-    // Captive portal DNS: resolve all hostnames to 192.168.4.1
     dns_.setErrorReplyCode(DNSReplyCode::NoError);
     dns_.start(53, "*", ip);
 
@@ -89,7 +87,6 @@ uint8_t WebPortal::connectedClients() const {
 void WebPortal::registerRoutes() {
     server_.on("/", HTTP_GET, [this]() { handleRoot(); });
 
-    // Android / iOS / Windows captive portal probes
     server_.on("/generate_204", HTTP_GET, [this]() { handleCaptiveRedirect(); });
     server_.on("/hotspot-detect.html", HTTP_GET, [this]() { handleCaptiveRedirect(); });
     server_.on("/connecttest.txt", HTTP_GET, [this]() { handleCaptiveRedirect(); });
@@ -100,6 +97,9 @@ void WebPortal::registerRoutes() {
     server_.on("/api/live", HTTP_GET, [this]() { handleLive(); });
     server_.on("/api/history", HTTP_GET, [this]() { handleHistory(); });
     server_.on("/api/heatmap", HTTP_GET, [this]() { handleHeatmap(); });
+    server_.on("/api/dtc", HTTP_GET, [this]() { handleDtcGet(); });
+    server_.on("/api/dtc/read", HTTP_POST, [this]() { handleDtcRead(); });
+    server_.on("/api/dtc/clear", HTTP_POST, [this]() { handleDtcClear(); });
     server_.on("/api/fuel", HTTP_POST, [this]() { handleFuelMode(); });
     server_.on("/api/demo", HTTP_POST, [this]() { handleDemoMode(); });
     server_.on("/api/log/start", HTTP_POST, [this]() { handleLogStart(); });
@@ -158,6 +158,7 @@ void WebPortal::handleTimeSync() {
 
 void WebPortal::handleLive() {
     const fuel::TelemetryData& d = obd_->data();
+    const fuel::SessionStats& st = logger_->stats();
     fuel::MixtureAssessment m    = fuel::classifyMixture(d, settings_->okThresholdPct, settings_->warnThresholdPct);
     uint32_t now                 = millis();
     int batt                     = 100;
@@ -168,8 +169,8 @@ void WebPortal::handleLive() {
 #endif
 
     String j;
-    j.reserve(1024);
-    char num[320];
+    j.reserve(1200);
+    char num[384];
 
     j += "{\"ecu\":"; j += (d.ecuConnected ? "true" : "false");
     j += ",\"demo\":"; j += (d.demoMode ? "true" : "false");
@@ -202,14 +203,26 @@ void WebPortal::handleLive() {
     snprintf(num, sizeof(num),
              ",\"eng\":{\"hasRpm\":%s,\"rpm\":%.0f,\"hasMap\":%s,\"mapKpa\":%.0f,\"mapBar\":%.2f,"
              "\"hasLoad\":%s,\"load\":%.1f,\"hasSpd\":%s,\"spd\":%.0f,"
-             "\"hasThr\":%s,\"thr\":%.1f,\"hasEct\":%s,\"ect\":%.0f,\"fs1\":\"%s\"}",
+             "\"hasThr\":%s,\"thr\":%.1f,\"hasEct\":%s,\"ect\":%.0f,"
+             "\"hasTim\":%s,\"tim\":%.1f,\"hasVolt\":%s,\"volt\":%.2f,\"fs1\":\"%s\"}",
              d.hasRpm ? "true" : "false", static_cast<double>(d.rpm),
              d.hasMap ? "true" : "false", static_cast<double>(d.mapKpa), static_cast<double>(d.mapBar()),
              d.hasLoad ? "true" : "false", static_cast<double>(d.loadPct),
              d.hasSpeed ? "true" : "false", static_cast<double>(d.speedKmh),
              d.hasThrottle ? "true" : "false", static_cast<double>(d.throttlePct),
              d.hasCoolant ? "true" : "false", static_cast<double>(d.coolantC),
+             d.hasTiming ? "true" : "false", static_cast<double>(d.timingDeg),
+             d.hasCtrlVolt ? "true" : "false", static_cast<double>(d.ctrlVoltV),
              d.hasFuelStatus ? obd::fuelSystemStatusShort(d.fuelStatus1) : "--");
+    j += num;
+
+    snprintf(num, sizeof(num),
+             ",\"flt\":{\"acc\":%lu,\"ol\":%lu,\"dfco\":%lu,\"cold\":%lu,\"tr\":%lu}",
+             static_cast<unsigned long>(st.acceptedMapSamples),
+             static_cast<unsigned long>(st.rejOpenLoop),
+             static_cast<unsigned long>(st.rejDfco),
+             static_cast<unsigned long>(st.rejCold),
+             static_cast<unsigned long>(st.rejTransient));
     j += num;
 
     j += ",\"log\":{\"on\":"; j += (logger_->isLogging() ? "true" : "false");
@@ -223,12 +236,13 @@ void WebPortal::handleLive() {
     j += "\",\"err\":\""; sendJsonEscaped(j, logger_->lastError()); j += "\"}";
 
     snprintf(num, sizeof(num),
-             ",\"sys\":{\"rx\":%lu,\"tx\":%lu,\"err\":%lu,\"batt\":%d,\"cli\":%u}}",
+             ",\"sys\":{\"rx\":%lu,\"tx\":%lu,\"err\":%lu,\"batt\":%d,\"cli\":%u,\"turbo\":%s}}",
              static_cast<unsigned long>(d.rxFrames),
              static_cast<unsigned long>(d.txFrames),
              static_cast<unsigned long>(d.canErrors),
              batt,
-             static_cast<unsigned>(connectedClients()));
+             static_cast<unsigned>(connectedClients()),
+             settings_->turboObd ? "true" : "false");
     j += num;
 
     server_.sendHeader("Cache-Control", "no-store");
@@ -285,15 +299,58 @@ void WebPortal::handleHeatmap() {
     };
 
     String j;
-    j.reserve(2400);
+    j.reserve(2600);
     j += "{\"lpg\":";
     appendMap(j, st.lpgMap);
     j += ",\"pb\":";
     appendMap(j, st.pbMap);
-    j += "}";
+    char flt[128];
+    snprintf(flt, sizeof(flt), ",\"flt\":{\"acc\":%lu,\"ol\":%lu,\"dfco\":%lu,\"cold\":%lu,\"tr\":%lu}}",
+             static_cast<unsigned long>(st.acceptedMapSamples),
+             static_cast<unsigned long>(st.rejOpenLoop),
+             static_cast<unsigned long>(st.rejDfco),
+             static_cast<unsigned long>(st.rejCold),
+             static_cast<unsigned long>(st.rejTransient));
+    j += flt;
 
     server_.sendHeader("Cache-Control", "no-store");
     server_.send(200, "application/json", j);
+}
+
+void WebPortal::handleDtcGet() {
+    const DtcState& ds = obd_->dtcState();
+    String j;
+    j.reserve(1024);
+    j += "{\"busy\":"; j += (ds.busy ? "true" : "false");
+    j += ",\"hasRes\":"; j += (ds.hasResult ? "true" : "false");
+    j += ",\"msg\":\""; sendJsonEscaped(j, ds.message);
+    j += "\",\"stored\":[";
+    for (uint8_t i = 0; i < ds.storedCount; ++i) {
+        if (i > 0) j += ",";
+        j += "{\"c\":\""; sendJsonEscaped(j, ds.stored[i].code);
+        j += "\",\"d\":\""; sendJsonEscaped(j, obd::dtcDescriptionPl(ds.stored[i].code));
+        j += "\"}";
+    }
+    j += "],\"pending\":[";
+    for (uint8_t i = 0; i < ds.pendingCount; ++i) {
+        if (i > 0) j += ",";
+        j += "{\"c\":\""; sendJsonEscaped(j, ds.pending[i].code);
+        j += "\",\"d\":\""; sendJsonEscaped(j, obd::dtcDescriptionPl(ds.pending[i].code));
+        j += "\"}";
+    }
+    j += "]}";
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(200, "application/json", j);
+}
+
+void WebPortal::handleDtcRead() {
+    bool ok = obd_->requestDtcScan();
+    server_.send(ok ? 200 : 400, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
+void WebPortal::handleDtcClear() {
+    bool ok = obd_->requestDtcClear();
+    server_.send(ok ? 200 : 400, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
 void WebPortal::handleFuelMode() {
@@ -385,16 +442,20 @@ void WebPortal::handleFileDelete() {
 
 void WebPortal::handleSettingsGet() {
     String j;
-    j.reserve(256);
-    char num[192];
+    j.reserve(320);
+    char num[240];
     snprintf(num, sizeof(num),
-             "{\"canBaud\":%u,\"canId\":%u,\"swapPins\":%s,\"okThr\":%.1f,\"warnThr\":%.1f,"
+             "{\"canBaud\":%u,\"canId\":%u,\"swapPins\":%s,\"turboObd\":%s,"
+             "\"okThr\":%.1f,\"warnThr\":%.1f,\"stagFilt\":%s,\"minEct\":%u,"
              "\"logMs\":%u,\"autoLog\":%s,\"buzzer\":%s,\"ssid\":\"",
              static_cast<unsigned>(settings_->canBaudMode),
              static_cast<unsigned>(settings_->canIdMode),
              settings_->swapCanPins ? "true" : "false",
+             settings_->turboObd ? "true" : "false",
              static_cast<double>(settings_->okThresholdPct),
              static_cast<double>(settings_->warnThresholdPct),
+             settings_->stagFilterEnabled ? "true" : "false",
+             static_cast<unsigned>(settings_->minCoolantC),
              static_cast<unsigned>(settings_->logIntervalMs),
              settings_->autoLog ? "true" : "false",
              settings_->buzzerAlert ? "true" : "false");
@@ -423,11 +484,17 @@ void WebPortal::handleSettingsPost() {
         bool v = (server_.arg("swapPins") == "1");
         if (v != next.swapCanPins) { next.swapCanPins = v; canChanged = true; }
     }
-    if (server_.hasArg("okThr"))   next.okThresholdPct   = server_.arg("okThr").toFloat();
-    if (server_.hasArg("warnThr")) next.warnThresholdPct = server_.arg("warnThr").toFloat();
-    if (server_.hasArg("logMs"))   next.logIntervalMs    = static_cast<uint16_t>(server_.arg("logMs").toInt());
-    if (server_.hasArg("autoLog")) next.autoLog          = (server_.arg("autoLog") == "1");
-    if (server_.hasArg("buzzer"))  next.buzzerAlert      = (server_.arg("buzzer") == "1");
+    if (server_.hasArg("turboObd")) {
+        bool v = (server_.arg("turboObd") == "1");
+        if (v != next.turboObd) { next.turboObd = v; canChanged = true; }
+    }
+    if (server_.hasArg("okThr"))    next.okThresholdPct    = server_.arg("okThr").toFloat();
+    if (server_.hasArg("warnThr"))  next.warnThresholdPct  = server_.arg("warnThr").toFloat();
+    if (server_.hasArg("stagFilt")) next.stagFilterEnabled = (server_.arg("stagFilt") == "1");
+    if (server_.hasArg("minEct"))   next.minCoolantC       = static_cast<uint8_t>(server_.arg("minEct").toInt());
+    if (server_.hasArg("logMs"))    next.logIntervalMs     = static_cast<uint16_t>(server_.arg("logMs").toInt());
+    if (server_.hasArg("autoLog"))  next.autoLog           = (server_.arg("autoLog") == "1");
+    if (server_.hasArg("buzzer"))   next.buzzerAlert       = (server_.arg("buzzer") == "1");
 
     if (server_.hasArg("ssid")) {
         String s = server_.arg("ssid");

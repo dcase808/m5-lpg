@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #ifndef FW_VERSION
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0"
 #endif
 
 // ============================================================================
@@ -55,9 +55,13 @@ struct AppSettings {
     uint8_t canBaudMode; // CanBaudMode
     uint8_t canIdMode;   // CanIdMode
     bool swapCanPins;    // false: TX=G2, RX=G1 (default Grove); true: TX=G1, RX=G2
+    bool turboObd;       // Faster polling loop focused on STAG fuel trims + MAP + RPM + O2
 
     float okThresholdPct;   // +/- % considered OK / stoichiometric (default 5.0)
     float warnThresholdPct; // +/- % considered strongly rich/lean (default 10.0)
+
+    bool stagFilterEnabled; // Filter cold engine, DFCO engine braking, and transients from 3D map
+    uint8_t minCoolantC;    // Minimum coolant temp (C) for 3D map acceptance (default 80)
 
     uint16_t logIntervalMs; // CSV sample interval in ms (200, 500, 1000)
     bool autoLog;           // Automatically start logging when ECU/RPM active
@@ -71,14 +75,17 @@ inline void setDefaultSettings(AppSettings& s) {
         s.apSsid[i] = DEFAULT_AP_SSID[i];
     }
 
-    s.wifiEnabled      = true;
-    s.canBaudMode      = CAN_BAUD_AUTO;
-    s.canIdMode        = CAN_ID_AUTO;
-    s.swapCanPins      = false;
-    s.okThresholdPct   = 5.0f;
-    s.warnThresholdPct = 10.0f;
-    s.logIntervalMs    = 200;
-    s.autoLog          = true;
-    s.buzzerAlert      = false;
-    s.flipScreen180    = false;
+    s.wifiEnabled       = true;
+    s.canBaudMode       = CAN_BAUD_AUTO;
+    s.canIdMode         = CAN_ID_AUTO;
+    s.swapCanPins       = false;
+    s.turboObd          = false;
+    s.okThresholdPct    = 5.0f;
+    s.warnThresholdPct  = 10.0f;
+    s.stagFilterEnabled = true;
+    s.minCoolantC       = 80;
+    s.logIntervalMs     = 200;
+    s.autoLog           = true;
+    s.buzzerAlert       = false;
+    s.flipScreen180     = false;
 }

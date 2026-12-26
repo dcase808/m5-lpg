@@ -222,7 +222,7 @@ void DataLogger::update(uint32_t nowMs,
         lastHistoryMs_ = nowMs;
         history_.push(fuel::makeHistoryPoint(nowMs, data, assess));
         if (!logging_) {
-            stats_.addSample(data, assess);
+            stats_.addSample(nowMs, data, assess, settings.stagFilterEnabled, settings.minCoolantC);
         }
     }
 
@@ -270,7 +270,7 @@ void DataLogger::update(uint32_t nowMs,
         }
         sessionRows_++;
         rowsSinceFlush_++;
-        stats_.addSample(data, assess);
+        stats_.addSample(nowMs, data, assess, settings.stagFilterEnabled, settings.minCoolantC);
 
         if (rowsSinceFlush_ >= 15 || (nowMs - lastFlushMs_ >= 2000UL)) {
             activeFile_.flush();

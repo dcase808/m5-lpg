@@ -7,9 +7,11 @@
 #include <string.h>
 
 CanObd::CanObd()
-    : state_(ST_STOPPED),
+    : pendingDtcCmd_(DTC_CMD_NONE),
+      state_(ST_STOPPED),
       driverInstalled_(false),
       demoMode_(false),
+      demoDtcCleared_(false),
       fuelMode_(fuel::FUEL_LPG),
       useDirectPcm11_(false),
       txPin_(PIN_CAN_TX_DEFAULT),
@@ -37,8 +39,10 @@ CanObd::CanObd()
       consecutiveTimeouts_(0) {
     setDefaultSettings(settings_);
     memset(&data_, 0, sizeof(data_));
+    memset(&dtc_, 0, sizeof(dtc_));
     data_.fuelMode = fuelMode_;
     setStatus("Inicjalizacja CAN...");
+    setDtcMessage("Kliknij Odczytaj aby zeskanowac ECU");
 }
 
 void CanObd::setStatus(const char* text) {
@@ -46,9 +50,67 @@ void CanObd::setStatus(const char* text) {
     statusText_[sizeof(statusText_) - 1] = '\0';
 }
 
+void CanObd::setDtcMessage(const char* text) {
+    strncpy(dtc_.message, text, sizeof(dtc_.message) - 1);
+    dtc_.message[sizeof(dtc_.message) - 1] = '\0';
+}
+
 void CanObd::setFuelMode(fuel::FuelMode mode) {
     fuelMode_      = mode;
     data_.fuelMode = mode;
+}
+
+bool CanObd::requestDtcScan() {
+    if (demoMode_) {
+        dtc_.busy         = false;
+        dtc_.hasResult    = true;
+        dtc_.storedCount  = 0;
+        dtc_.pendingCount = 0;
+        if (!demoDtcCleared_) {
+            strncpy(dtc_.stored[0].code, "P0174", 6);
+            dtc_.storedCount = 1;
+            strncpy(dtc_.pending[0].code, "P0304", 6);
+            dtc_.pendingCount = 1;
+            setDtcMessage("DEMO: znaleziono 1 zapisany, 1 oczekujacy");
+        } else {
+            setDtcMessage("DEMO: brak bledow DTC (skasowane)");
+        }
+        return true;
+    }
+
+    if (!data_.ecuConnected) {
+        dtc_.busy = false;
+        setDtcMessage("Brak polaczenia z ECU (wlacz zaplon)");
+        return false;
+    }
+
+    pendingDtcCmd_ = DTC_CMD_SCAN;
+    dtc_.busy      = true;
+    setDtcMessage("Odczytywanie bledow (Mode 03 / 07)...");
+    return true;
+}
+
+bool CanObd::requestDtcClear() {
+    if (demoMode_) {
+        demoDtcCleared_   = true;
+        dtc_.busy         = false;
+        dtc_.hasResult    = true;
+        dtc_.storedCount  = 0;
+        dtc_.pendingCount = 0;
+        setDtcMessage("DEMO: bledy DTC skasowane (Mode 04)");
+        return true;
+    }
+
+    if (!data_.ecuConnected) {
+        dtc_.busy = false;
+        setDtcMessage("Brak polaczenia z ECU (wlacz zaplon)");
+        return false;
+    }
+
+    pendingDtcCmd_ = DTC_CMD_CLEAR;
+    dtc_.busy      = true;
+    setDtcMessage("Kasowanie bledow DTC (Mode 04)...");
+    return true;
 }
 
 bool CanObd::begin(const AppSettings& settings) {
@@ -64,9 +126,11 @@ bool CanObd::reconfigure(const AppSettings& settings) {
 
     bool keepDemo = demoMode_;
     memset(&data_, 0, sizeof(data_));
-    data_.demoMode = keepDemo;
-    data_.fuelMode = fuelMode_;
+    data_.demoMode  = keepDemo;
+    data_.fuelMode  = fuelMode_;
     useDirectPcm11_ = false;
+    pendingDtcCmd_  = DTC_CMD_NONE;
+    dtc_.busy       = false;
 
     mask00_ = 0;
     mask20_ = 0;
@@ -107,7 +171,7 @@ bool CanObd::reconfigure(const AppSettings& settings) {
 
 void CanObd::stop() {
     stopTwai();
-    state_ = ST_STOPPED;
+    state_             = ST_STOPPED;
     data_.ecuConnected = false;
     setStatus("CAN zatrzymany");
 }
@@ -119,6 +183,7 @@ void CanObd::setDemoMode(bool enabled) {
     if (demoMode_) {
         stopTwai();
         memset(&data_, 0, sizeof(data_));
+        demoDtcCleared_      = false;
         data_.demoMode       = true;
         data_.ecuConnected   = true;
         data_.fuelMode       = fuelMode_;
@@ -142,7 +207,6 @@ void CanObd::buildProbeList() {
         case CAN_BAUD_125K: bauds[baudCnt++] = 125; break;
         case CAN_BAUD_AUTO:
         default:
-            // 500 kbps first (Dodge Journey 3.6 ERB CAN-C)
             bauds[baudCnt++] = 500;
             bauds[baudCnt++] = 250;
             break;
@@ -155,7 +219,6 @@ void CanObd::buildProbeList() {
         case CAN_ID_29BIT: extOpts[extCnt++] = true; break;
         case CAN_ID_AUTO:
         default:
-            // 11-bit first (Dodge Journey 3.6 ERB ISO 15765-4)
             extOpts[extCnt++] = false;
             extOpts[extCnt++] = true;
             break;
@@ -296,8 +359,7 @@ void CanObd::buildPollSchedule() {
         }
     };
 
-    // High-priority V6 3.6 ERB + STAG 300-6 QMAX PLUS PIDs:
-    // Both banks fuel trims + MAP + RPM + Fuel status + upstream narrowband O2 B1S1/B2S1
+    // High-priority V6 3.6 ERB + STAG 300-6 QMAX PLUS PIDs
     addFast(obd::PID_STFT_B1);
     addFast(obd::PID_LTFT_B1);
     addFast(obd::PID_STFT_B2);
@@ -308,7 +370,6 @@ void CanObd::buildPollSchedule() {
     addFast(obd::PID_O2_B1S1);
     addFast(obd::PID_O2_B2S1);
 
-    // Optional wideband O2 lambda if vehicle has wideband instead of narrowband
     if (!obd::isPidSupported(mask00_, mask20_, mask40_, obd::PID_O2_B1S1)) {
         if (obd::isPidSupported(mask00_, mask20_, mask40_, obd::PID_O2_WR_B1S1_I)) {
             addFast(obd::PID_O2_WR_B1S1_I);
@@ -317,18 +378,19 @@ void CanObd::buildPollSchedule() {
         }
     }
 
-    // Medium-rate driving analysis context
+    // Medium-rate driving & diagnostics context
+    addMed(obd::PID_THROTTLE);
+    addMed(obd::PID_TIMING_ADV);
     addMed(obd::PID_ENGINE_LOAD);
     addMed(obd::PID_SPEED);
-    addMed(obd::PID_THROTTLE);
     addMed(obd::PID_MAF);
     addMed(obd::PID_CMD_EQUIV_RATIO);
 
-    // Slow-rate temperatures (coolant temp important for LPG warm-up check)
+    // Slow-rate temperatures & PCM voltage
     addSlow(obd::PID_COOLANT_TEMP);
+    addSlow(obd::PID_CTRL_VOLT);
     addSlow(obd::PID_IAT);
 
-    // Safe fallback if bitmask was sparse
     if (fastCount_ == 0) {
         fastPids_[fastCount_++] = obd::PID_STFT_B1;
         fastPids_[fastCount_++] = obd::PID_LTFT_B1;
@@ -345,7 +407,6 @@ void CanObd::buildPollSchedule() {
 }
 
 void CanObd::applyDecodedPid(const obd::DecodedPid& dec, uint32_t nowMs) {
-    // Prefer primary Engine PCM (0x7E8) over TCM (0x7E9) on Dodge Journey 3.6 ERB
     if (data_.primaryEcuId == 0) {
         data_.primaryEcuId = dec.ecuId;
     } else if (dec.ecuId != data_.primaryEcuId) {
@@ -411,6 +472,14 @@ void CanObd::applyDecodedPid(const obd::DecodedPid& dec, uint32_t nowMs) {
             data_.speedKmh = dec.value;
             data_.hasSpeed = true;
             break;
+        case obd::PID_TIMING_ADV:
+            data_.timingDeg = dec.value;
+            data_.hasTiming = true;
+            break;
+        case obd::PID_CTRL_VOLT:
+            data_.ctrlVoltV   = dec.value;
+            data_.hasCtrlVolt = true;
+            break;
         case obd::PID_MAF:
             data_.mafGs  = dec.value;
             data_.hasMaf = true;
@@ -471,7 +540,6 @@ void CanObd::update(uint32_t nowMs) {
             if (!readFrame(rx)) break;
             obd::DecodedPid cand{};
             if (obd::parseMode01Response(rx, expectedPid, cand)) {
-                // If locked to primary ECU, only accept its reply (or 0x7E8 override)
                 if (data_.primaryEcuId != 0 && cand.ecuId != data_.primaryEcuId &&
                     !(preferEnginePcm && !currentExtended_ && cand.ecuId == 0x7E8UL)) {
                     continue;
@@ -489,10 +557,26 @@ void CanObd::update(uint32_t nowMs) {
         return gotAny;
     };
 
+    auto pumpIsoTp = [&]() -> obd::IsoTpResult {
+        obd::CanFrame rx{};
+        for (int i = 0; i < 16; ++i) {
+            if (!readFrame(rx)) break;
+            obd::IsoTpResult res = isotp_.feed(rx);
+            if (res == obd::ISOTP_NEED_FC) {
+                sendFrame(obd::buildFlowControl(isotp_.ecuId(), currentExtended_));
+                stateTsMs_ = nowMs;
+            } else if (res == obd::ISOTP_COMPLETE || res == obd::ISOTP_ERROR) {
+                return res;
+            } else if (res == obd::ISOTP_IN_PROGRESS) {
+                stateTsMs_ = nowMs;
+            }
+        }
+        return obd::ISOTP_IGNORED;
+    };
+
     switch (state_) {
         case ST_PROBE_SEND: {
             if (nowMs - stateTsMs_ < 120) return;
-            // On 11-bit probe, try direct 0x7E0 on odd attempts and functional 0x7DF on even attempts
             obd::CanFrame req = (!currentExtended_ && (probeAttempts_ % 2 == 0))
                                     ? obd::buildPcmMode01Request(obd::PID_SUPPORTED_00)
                                     : obd::buildMode01Request(obd::PID_SUPPORTED_00, currentExtended_);
@@ -608,7 +692,25 @@ void CanObd::update(uint32_t nowMs) {
         }
 
         case ST_POLL_SEND: {
-            if (nowMs - stateTsMs_ < 5) return;
+            // Handle queued DTC scan/clear cleanly between PID requests
+            if (pendingDtcCmd_ == DTC_CMD_SCAN) {
+                pendingDtcCmd_ = DTC_CMD_NONE;
+                state_         = ST_DTC_M03_SEND;
+                stateTsMs_     = nowMs;
+                return;
+            }
+            if (pendingDtcCmd_ == DTC_CMD_CLEAR) {
+                pendingDtcCmd_ = DTC_CMD_NONE;
+                state_         = ST_DTC_CLR_SEND;
+                stateTsMs_     = nowMs;
+                return;
+            }
+
+            uint32_t paceMs = settings_.turboObd ? 2 : 5;
+            if (nowMs - stateTsMs_ < paceMs) return;
+
+            uint32_t medEvery  = settings_.turboObd ? 6 : 2;
+            uint32_t slowEvery = settings_.turboObd ? 25 : 10;
 
             uint8_t nextPid = 0;
             if (tier_ == 0) {
@@ -616,9 +718,9 @@ void CanObd::update(uint32_t nowMs) {
                 if (tierIdx_ >= fastCount_) {
                     tierIdx_ = 0;
                     cycleCount_++;
-                    if (medCount_ > 0 && (cycleCount_ % 2 == 0)) {
+                    if (medCount_ > 0 && (cycleCount_ % medEvery == 0)) {
                         tier_ = 1;
-                    } else if (slowCount_ > 0 && (cycleCount_ % 10 == 0)) {
+                    } else if (slowCount_ > 0 && (cycleCount_ % slowEvery == 0)) {
                         tier_ = 2;
                     }
                 }
@@ -626,7 +728,7 @@ void CanObd::update(uint32_t nowMs) {
                 nextPid = medPids_[tierIdx_++];
                 if (tierIdx_ >= medCount_) {
                     tierIdx_ = 0;
-                    if (slowCount_ > 0 && (cycleCount_ % 10 == 0)) {
+                    if (slowCount_ > 0 && (cycleCount_ % slowEvery == 0)) {
                         tier_ = 2;
                     } else {
                         tier_ = 0;
@@ -656,7 +758,8 @@ void CanObd::update(uint32_t nowMs) {
                 return;
             }
 
-            if (nowMs - stateTsMs_ >= 70) {
+            uint32_t toMs = settings_.turboObd ? 55 : 70;
+            if (nowMs - stateTsMs_ >= toMs) {
                 consecutiveTimeouts_++;
                 if (nowMs - lastValidRxMs_ > 3500 || consecutiveTimeouts_ > 24) {
                     data_.ecuConnected = false;
@@ -668,6 +771,102 @@ void CanObd::update(uint32_t nowMs) {
                     stateTsMs_     = nowMs;
                     return;
                 }
+                state_     = ST_POLL_SEND;
+                stateTsMs_ = nowMs;
+            }
+            break;
+        }
+
+        case ST_DTC_M03_SEND: {
+            isotp_.reset(data_.primaryEcuId);
+            dtc_.storedCount  = 0;
+            dtc_.pendingCount = 0;
+            sendFrame(obd::buildServiceRequest(0x03, currentExtended_, useDirectPcm11_));
+            state_     = ST_DTC_M03_WAIT;
+            stateTsMs_ = nowMs;
+            break;
+        }
+
+        case ST_DTC_M03_WAIT: {
+            obd::IsoTpResult res = pumpIsoTp();
+            if (res == obd::ISOTP_COMPLETE) {
+                dtc_.storedCount = static_cast<uint8_t>(
+                    obd::parseDtcPayload(isotp_.payload(), isotp_.length(), 0x43, dtc_.stored, obd::MAX_DTCS));
+                lastValidRxMs_ = nowMs;
+                state_         = ST_DTC_M07_SEND;
+                stateTsMs_     = nowMs;
+                return;
+            }
+            if (res == obd::ISOTP_ERROR || (nowMs - stateTsMs_ >= 450)) {
+                // Still try Mode 07 pending DTCs even if Mode 03 timed out
+                state_     = ST_DTC_M07_SEND;
+                stateTsMs_ = nowMs;
+            }
+            break;
+        }
+
+        case ST_DTC_M07_SEND: {
+            isotp_.reset(data_.primaryEcuId);
+            sendFrame(obd::buildServiceRequest(0x07, currentExtended_, useDirectPcm11_));
+            state_     = ST_DTC_M07_WAIT;
+            stateTsMs_ = nowMs;
+            break;
+        }
+
+        case ST_DTC_M07_WAIT: {
+            obd::IsoTpResult res = pumpIsoTp();
+            if (res == obd::ISOTP_COMPLETE) {
+                dtc_.pendingCount = static_cast<uint8_t>(
+                    obd::parseDtcPayload(isotp_.payload(), isotp_.length(), 0x47, dtc_.pending, obd::MAX_DTCS));
+                lastValidRxMs_ = nowMs;
+                dtc_.busy      = false;
+                dtc_.hasResult = true;
+                char msg[64];
+                snprintf(msg, sizeof(msg), "Odczytano: %u zapisanych, %u oczekujacych",
+                         static_cast<unsigned>(dtc_.storedCount),
+                         static_cast<unsigned>(dtc_.pendingCount));
+                setDtcMessage(msg);
+                state_     = ST_POLL_SEND;
+                stateTsMs_ = nowMs;
+                return;
+            }
+            if (res == obd::ISOTP_ERROR || (nowMs - stateTsMs_ >= 450)) {
+                dtc_.busy      = false;
+                dtc_.hasResult = true;
+                char msg[64];
+                snprintf(msg, sizeof(msg), "Zakonczono: %u zapisanych (Mode 07 brak odp.)",
+                         static_cast<unsigned>(dtc_.storedCount));
+                setDtcMessage(msg);
+                state_     = ST_POLL_SEND;
+                stateTsMs_ = nowMs;
+            }
+            break;
+        }
+
+        case ST_DTC_CLR_SEND: {
+            isotp_.reset(data_.primaryEcuId);
+            sendFrame(obd::buildServiceRequest(0x04, currentExtended_, useDirectPcm11_));
+            state_     = ST_DTC_CLR_WAIT;
+            stateTsMs_ = nowMs;
+            break;
+        }
+
+        case ST_DTC_CLR_WAIT: {
+            obd::IsoTpResult res = pumpIsoTp();
+            if (res == obd::ISOTP_COMPLETE && isotp_.length() >= 1 && isotp_.payload()[0] == 0x44) {
+                dtc_.storedCount  = 0;
+                dtc_.pendingCount = 0;
+                dtc_.busy         = false;
+                dtc_.hasResult    = true;
+                lastValidRxMs_    = nowMs;
+                setDtcMessage("Bledy DTC skasowane (ECU potwierdzilo 0x44)");
+                state_     = ST_POLL_SEND;
+                stateTsMs_ = nowMs;
+                return;
+            }
+            if (nowMs - stateTsMs_ >= 500) {
+                dtc_.busy = false;
+                setDtcMessage("Brak potwierdzenia kasowania (sprawdz zaplon)");
                 state_     = ST_POLL_SEND;
                 stateTsMs_ = nowMs;
             }
@@ -686,9 +885,8 @@ void CanObd::updateDemoSimulation(uint32_t nowMs) {
     float t = fmodf(static_cast<float>(nowMs - demoStartMs_) * 0.001f, 60.0f);
     float ripple1 = sinf(t * 2.7f) * 0.9f + cosf(t * 1.1f) * 0.5f;
     float ripple2 = cosf(t * 2.3f) * 0.8f + sinf(t * 1.4f) * 0.4f;
-    // Realistic narrowband O2 switching wave (0.15V <-> 0.85V) in closed loop
-    float o2Osc1 = 0.50f + 0.34f * sinf(t * 5.2f);
-    float o2Osc2 = 0.50f + 0.34f * sinf(t * 5.2f + 0.8f);
+    float o2Osc1  = 0.50f + 0.34f * sinf(t * 5.2f);
+    float o2Osc2  = 0.50f + 0.34f * sinf(t * 5.2f + 0.8f);
 
     data_.demoMode          = true;
     data_.ecuConnected      = true;
@@ -703,118 +901,123 @@ void CanObd::updateDemoSimulation(uint32_t nowMs) {
     data_.hasO2B1S1         = true;
     data_.hasO2B2S1         = true;
     data_.hasFuelStatus     = true;
-    data_.hasWidebandLambda = false; // 3.6 ERB stock uses narrowband O2
+    data_.hasWidebandLambda = false;
     data_.hasCmdLambda      = false;
     data_.hasRpm            = true;
     data_.hasMap            = true;
     data_.hasLoad           = true;
     data_.hasSpeed          = true;
-    data_.hasMaf            = false; // 3.6 ERB uses MAP speed-density
+    data_.hasMaf            = false;
     data_.hasThrottle       = true;
     data_.hasCoolant        = true;
     data_.hasIat            = true;
+    data_.hasTiming         = true;
+    data_.hasCtrlVolt       = true;
 
     data_.coolantC    = 91.0f + sinf(t * 0.1f) * 2.0f;
     data_.iatC        = 29.0f + cosf(t * 0.15f) * 2.0f;
+    data_.ctrlVoltV   = 14.20f + sinf(t * 0.4f) * 0.08f;
     data_.fuelStatus1 = obd::FUEL_SYS_CLOSED_LOOP;
     data_.fuelStatus2 = obd::FUEL_SYS_CLOSED_LOOP;
 
-    // On PB mode simulate healthy petrol trims near 0%; on LPG simulate tuning drift across RPMxMAP
-    float lpgScale = (fuelMode_ == fuel::FUEL_PB) ? 0.18f : 1.0f;
+    // On PB simulate slight natural petrol offset (+1% B1, +2.5% B2); on LPG simulate tuning drift
+    bool isPb = (fuelMode_ == fuel::FUEL_PB);
 
     if (t < 8.0f) {
-        // Idle ~680 RPM, MAP ~0.34 bar (OK)
-        data_.rpm         = 680.0f + sinf(t * 3.0f) * 20.0f;
+        data_.rpm         = 680.0f + sinf(t * 3.0f) * 15.0f;
         data_.mapKpa      = 34.0f;
         data_.loadPct     = 21.0f;
         data_.speedKmh    = 0.0f;
-        data_.stft1       = (1.0f + ripple1) * lpgScale;
-        data_.ltft1       = 0.8f * lpgScale;
-        data_.stft2       = (1.4f + ripple2) * lpgScale;
-        data_.ltft2       = 1.2f * lpgScale;
+        data_.timingDeg   = 13.5f;
+        data_.stft1       = isPb ? (0.4f + ripple1 * 0.4f) : (1.0f + ripple1);
+        data_.ltft1       = isPb ? 0.6f : 0.8f;
+        data_.stft2       = isPb ? (0.6f + ripple2 * 0.4f) : (1.4f + ripple2);
+        data_.ltft2       = isPb ? 1.9f : 1.2f;
         data_.o2B1S1V     = o2Osc1;
         data_.o2B2S1V     = o2Osc2;
         data_.throttlePct = 12.5f;
     } else if (t < 18.0f) {
-        // City cruise ~1900 RPM, MAP ~0.50 bar (slightly rich on LPG)
-        data_.rpm         = 1900.0f + sinf(t * 1.2f) * 200.0f;
+        data_.rpm         = 1900.0f;
         data_.mapKpa      = 50.0f;
         data_.loadPct     = 38.0f;
         data_.speedKmh    = 58.0f;
-        data_.stft1       = (-4.2f + ripple1) * lpgScale;
-        data_.ltft1       = -3.1f * lpgScale;
-        data_.stft2       = (-3.8f + ripple2) * lpgScale;
-        data_.ltft2       = -2.8f * lpgScale;
+        data_.timingDeg   = 26.0f;
+        data_.stft1       = isPb ? (0.3f + ripple1 * 0.4f) : (-4.2f + ripple1);
+        data_.ltft1       = isPb ? 0.8f : -3.1f;
+        data_.stft2       = isPb ? (0.5f + ripple2 * 0.4f) : (-3.8f + ripple2);
+        data_.ltft2       = isPb ? 2.0f : -2.8f;
         data_.o2B1S1V     = o2Osc1;
         data_.o2B2S1V     = o2Osc2;
         data_.throttlePct = 24.0f;
     } else if (t < 28.0f) {
-        // Mid-load rich (BOGATO -> odejmij w STAG przy 2600 RPM / 0.65 bar)
-        data_.rpm         = 2650.0f + sinf(t * 1.4f) * 180.0f;
+        data_.rpm         = 2650.0f;
         data_.mapKpa      = 65.0f;
         data_.loadPct     = 56.0f;
         data_.speedKmh    = 84.0f;
-        data_.stft1       = (-8.5f + ripple1) * lpgScale;
-        data_.ltft1       = -5.2f * lpgScale;
-        data_.stft2       = (-7.8f + ripple2) * lpgScale;
-        data_.ltft2       = -4.6f * lpgScale;
+        data_.timingDeg   = 22.5f;
+        data_.stft1       = isPb ? (0.4f + ripple1 * 0.4f) : (-8.5f + ripple1);
+        data_.ltft1       = isPb ? 0.8f : -5.2f;
+        data_.stft2       = isPb ? (0.6f + ripple2 * 0.4f) : (-7.8f + ripple2);
+        data_.ltft2       = isPb ? 2.0f : -4.6f;
         data_.o2B1S1V     = o2Osc1;
         data_.o2B2S1V     = o2Osc2;
         data_.throttlePct = 39.0f;
     } else if (t < 38.0f) {
-        // Highway cruise ~2200 RPM, MAP ~0.55 bar (OK)
-        data_.rpm         = 2250.0f + sinf(t * 0.8f) * 110.0f;
+        data_.rpm         = 2250.0f;
         data_.mapKpa      = 55.0f;
         data_.loadPct     = 43.0f;
         data_.speedKmh    = 112.0f;
-        data_.stft1       = (0.8f + ripple1) * lpgScale;
-        data_.ltft1       = 1.2f * lpgScale;
-        data_.stft2       = (1.1f + ripple2) * lpgScale;
-        data_.ltft2       = 1.6f * lpgScale;
+        data_.timingDeg   = 31.0f;
+        data_.stft1       = isPb ? (0.3f + ripple1 * 0.4f) : (0.8f + ripple1);
+        data_.ltft1       = isPb ? 0.7f : 1.2f;
+        data_.stft2       = isPb ? (0.5f + ripple2 * 0.4f) : (1.1f + ripple2);
+        data_.ltft2       = isPb ? 1.9f : 1.6f;
         data_.o2B1S1V     = o2Osc1;
         data_.o2B2S1V     = o2Osc2;
         data_.throttlePct = 31.0f;
     } else if (t < 50.0f) {
-        // High-load lean + slight Bank 2 asymmetry (UBOGO -> dodaj w STAG przy 3700 RPM / 0.82 bar!)
-        data_.rpm         = 3750.0f + sinf(t * 1.3f) * 260.0f;
+        data_.rpm         = 3750.0f;
         data_.mapKpa      = 82.0f;
         data_.loadPct     = 74.0f;
         data_.speedKmh    = 126.0f;
-        data_.stft1       = (7.8f + ripple1) * lpgScale;
-        data_.ltft1       = 4.6f * lpgScale;
-        data_.stft2       = (11.2f + ripple2) * lpgScale;
-        data_.ltft2       = 6.8f * lpgScale;
+        data_.timingDeg   = 18.0f;
+        data_.stft1       = isPb ? (0.5f + ripple1 * 0.4f) : (7.8f + ripple1);
+        data_.ltft1       = isPb ? 0.8f : 4.6f;
+        data_.stft2       = isPb ? (0.7f + ripple2 * 0.4f) : (11.2f + ripple2);
+        data_.ltft2       = isPb ? 2.1f : 6.8f;
         data_.o2B1S1V     = o2Osc1;
         data_.o2B2S1V     = o2Osc2;
         data_.throttlePct = 58.0f;
     } else if (t < 56.0f) {
-        // WOT Open Loop ~5100 RPM, MAP 0.96 bar (O2 steady rich 0.86V on PB, or warning check!)
+        // WOT Open Loop - must be strictly excluded from STAG 3D map!
         data_.fuelStatus1 = obd::FUEL_SYS_OPEN_LOOP_LOAD;
         data_.fuelStatus2 = obd::FUEL_SYS_OPEN_LOOP_LOAD;
-        data_.rpm         = 5150.0f + sinf(t * 2.0f) * 280.0f;
+        data_.rpm         = 5150.0f;
         data_.mapKpa      = 96.0f;
         data_.loadPct     = 95.0f;
         data_.speedKmh    = 142.0f;
+        data_.timingDeg   = 15.5f;
         data_.stft1       = 0.0f;
-        data_.ltft1       = 4.2f * lpgScale;
+        data_.ltft1       = isPb ? 0.8f : 4.2f;
         data_.stft2       = 0.0f;
-        data_.ltft2       = 6.0f * lpgScale;
+        data_.ltft2       = isPb ? 2.1f : 6.0f;
         data_.o2B1S1V     = 0.86f;
-        data_.o2B2S1V     = (fuelMode_ == fuel::FUEL_LPG) ? 0.83f : 0.87f;
+        data_.o2B2S1V     = isPb ? 0.87f : 0.83f;
         data_.throttlePct = 92.0f;
     } else {
-        // Decel / coast
-        data_.rpm         = 1400.0f;
-        data_.mapKpa      = 24.0f;
-        data_.loadPct     = 16.0f;
-        data_.speedKmh    = 46.0f;
-        data_.stft1       = (-0.8f + ripple1 * 0.5f) * lpgScale;
-        data_.ltft1       = 1.2f * lpgScale;
-        data_.stft2       = (-0.6f + ripple2 * 0.5f) * lpgScale;
-        data_.ltft2       = 1.5f * lpgScale;
-        data_.o2B1S1V     = o2Osc1;
-        data_.o2B2S1V     = o2Osc2;
-        data_.throttlePct = 13.0f;
+        // Engine braking / DFCO (hamowanie silnikiem) - excluded from STAG 3D map!
+        data_.rpm         = 1850.0f;
+        data_.mapKpa      = 22.0f;
+        data_.loadPct     = 11.0f;
+        data_.speedKmh    = 58.0f;
+        data_.timingDeg   = 29.0f;
+        data_.stft1       = 0.0f;
+        data_.ltft1       = isPb ? 0.8f : 1.2f;
+        data_.stft2       = 0.0f;
+        data_.ltft2       = isPb ? 2.0f : 1.5f;
+        data_.o2B1S1V     = 0.06f;
+        data_.o2B2S1V     = 0.05f;
+        data_.throttlePct = 11.0f;
     }
 
     data_.txFrames += 6;

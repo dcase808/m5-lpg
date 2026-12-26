@@ -20,6 +20,16 @@ enum MixtureState : uint8_t {
     MIX_LEAN_STRONG = 6  // Strongly lean (Total >= +warnThreshold or WOT O2 lean!)
 };
 
+enum SampleFilterResult : uint8_t {
+    FILT_ACCEPTED   = 0,
+    FILT_NO_DATA    = 1,
+    FILT_OPEN_LOOP  = 2, // Open Loop (PID 0x03 or WOT zero-STFT failsafe)
+    FILT_OL_SETTLE  = 3, // Within 1.5s settling window after exiting Open Loop / DFCO
+    FILT_DFCO       = 4, // Engine braking / coasting fuel cut (RPM>1100 & MAP<=26 kPa)
+    FILT_COLD       = 5, // Coolant below minCoolantC (default 80 C)
+    FILT_TRANSIENT  = 6  // Fast MAP (>8 kPa/s) or Throttle (>10 %/s) change
+};
+
 struct TelemetryData {
     bool ecuConnected;
     bool demoMode;
@@ -77,6 +87,12 @@ struct TelemetryData {
     float iatC;
     bool hasIat;
 
+    // Extra 3.6 ERB / LPG diagnostics (PID 0x0E & PID 0x42)
+    float timingDeg;
+    bool hasTiming;
+    float ctrlVoltV;
+    bool hasCtrlVolt;
+
     // Diagnostics & timing
     uint32_t lastUpdateMs;
     uint32_t txFrames;
@@ -107,6 +123,10 @@ struct MixtureAssessment {
 MixtureAssessment classifyMixture(const TelemetryData& d, float okThreshPct, float warnThreshPct);
 
 const char* fuelModeName(FuelMode mode);
+
+// Helper checks exposed for direct unit testing & consistency
+bool isEngineBrakingDfco(const TelemetryData& d);
+bool isStrictClosedLoop(const TelemetryData& d);
 
 // ============================================================================
 // Live Rolling History Ring Buffer (Bank 1 + Bank 2 for LCD & Web UI chart)
@@ -160,15 +180,30 @@ struct HeatmapCell {
 
 class SessionStats {
 public:
+    static constexpr uint32_t OL_SETTLE_MS         = 1500UL;
+    static constexpr float MAX_MAP_RATE_KPA_S      = 8.0f;
+    static constexpr float MAX_THROTTLE_RATE_PCT_S = 10.0f;
+
     SessionStats();
     void reset();
-    void addSample(const TelemetryData& d, const MixtureAssessment& m);
+    SampleFilterResult addSample(uint32_t nowMs,
+                                 const TelemetryData& d,
+                                 const MixtureAssessment& m,
+                                 bool stagFilterEnabled = true,
+                                 uint8_t minCoolantC = 80);
 
     uint32_t totalSamples;
     uint32_t richSamples;
     uint32_t okSamples;
     uint32_t leanSamples;
     uint32_t openLoopSamples;
+
+    // STAG 3D map filter diagnostics
+    uint32_t acceptedMapSamples;
+    uint32_t rejOpenLoop;  // Open Loop + WOT zero-STFT + 1.5s post-OL/DFCO settle
+    uint32_t rejDfco;      // Engine braking (hamowanie silnikiem)
+    uint32_t rejCold;      // Coolant < minCoolantC
+    uint32_t rejTransient; // Rapid MAP or Throttle rate of change
 
     float minTotal;
     float maxTotal;
@@ -181,7 +216,7 @@ public:
     uint32_t trimSamplesB1;
     uint32_t trimSamplesB2;
 
-    // Separate live heatmaps for LPG and PB so driver can compare right after a test drive!
+    // Separate live heatmaps for LPG and PB (each cell stores BOTH Bank 1 & Bank 2!)
     HeatmapCell lpgMap[HEATMAP_RPM_BINS][HEATMAP_MAP_BINS];
     HeatmapCell pbMap[HEATMAP_RPM_BINS][HEATMAP_MAP_BINS];
 
@@ -194,10 +229,20 @@ public:
 
     static int rpmToBin(float rpm);
     static int mapKpaToBin(float mapKpa);
+
+private:
+    bool hasNonClosed_;
+    uint32_t lastNonClosedMs_;
+    bool hasPrev_;
+    uint32_t prevMs_;
+    bool prevHasMap_;
+    float prevMapKpa_;
+    bool prevHasThr_;
+    float prevThrPct_;
 };
 
 // ============================================================================
-// CSV Formatting & Security Helpers
+// CSV Formatting & Filename Safety Helpers
 // ============================================================================
 
 const char* csvHeader();

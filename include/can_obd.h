@@ -6,6 +6,16 @@
 
 #include <stdint.h>
 
+struct DtcState {
+    bool busy;
+    bool hasResult;
+    obd::DtcCode stored[obd::MAX_DTCS];
+    uint8_t storedCount;
+    obd::DtcCode pending[obd::MAX_DTCS];
+    uint8_t pendingCount;
+    char message[64];
+};
+
 class CanObd {
 public:
     CanObd();
@@ -22,6 +32,11 @@ public:
 
     void setFuelMode(fuel::FuelMode mode);
     fuel::FuelMode fuelMode() const { return fuelMode_; }
+
+    // Non-blocking OBD-II DTC commands (Mode 03/07 read & Mode 04 clear)
+    bool requestDtcScan();
+    bool requestDtcClear();
+    const DtcState& dtcState() const { return dtc_; }
 
     const fuel::TelemetryData& data() const { return data_; }
     const char* statusText() const { return statusText_; }
@@ -40,7 +55,19 @@ private:
         ST_DISCOVER_40_WAIT,
         ST_POLL_SEND,
         ST_POLL_WAIT,
+        ST_DTC_M03_SEND,
+        ST_DTC_M03_WAIT,
+        ST_DTC_M07_SEND,
+        ST_DTC_M07_WAIT,
+        ST_DTC_CLR_SEND,
+        ST_DTC_CLR_WAIT,
         ST_RECOVERY
+    };
+
+    enum PendingDtcCmd : uint8_t {
+        DTC_CMD_NONE  = 0,
+        DTC_CMD_SCAN  = 1,
+        DTC_CMD_CLEAR = 2
     };
 
     struct ProbeOption {
@@ -59,12 +86,18 @@ private:
     void applyDecodedPid(const obd::DecodedPid& dec, uint32_t nowMs);
     void updateDemoSimulation(uint32_t nowMs);
     void setStatus(const char* text);
+    void setDtcMessage(const char* text);
 
     AppSettings settings_{};
     fuel::TelemetryData data_{};
+    DtcState dtc_{};
+    PendingDtcCmd pendingDtcCmd_;
+    obd::IsoTpReassembler isotp_;
+
     State state_;
     bool driverInstalled_;
     bool demoMode_;
+    bool demoDtcCleared_;
     fuel::FuelMode fuelMode_;
     bool useDirectPcm11_;
     int txPin_;
