@@ -1,0 +1,8 @@
+# Name,   Type, SubType, Offset,   Size,     Flags
+# Custom 8MB Flash layout for M5Stack Cardputer-Adv (ESP32-S3FN8):
+# - 3 MB application partition (firmware + embedded Web UI + M5GFX)
+# - ~4.875 MB LittleFS partition ("spiffs" subtype) for fallback drive logs when no SD card is inserted
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x300000,
+spiffs,   data, spiffs,  0x310000, 0x4E0000,
