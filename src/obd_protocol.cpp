@@ -418,6 +418,19 @@ size_t parseDtcPayload(const uint8_t* payload, size_t len, uint8_t expectedRespS
     return found;
 }
 
+ServiceReply classifyServiceReply(const uint8_t* payload, size_t len, uint8_t service) {
+    if (!payload || len == 0) return SVC_UNRELATED;
+    if (payload[0] == static_cast<uint8_t>(service + 0x40)) {
+        // DTC lists must at least carry the count byte
+        bool isDtcList = (service == 0x03 || service == 0x07);
+        return (isDtcList && len < 2) ? SVC_UNRELATED : SVC_POSITIVE;
+    }
+    if (payload[0] == 0x7F && len >= 3 && payload[1] == service) {
+        return (payload[2] == 0x78) ? SVC_PENDING : SVC_REFUSED;
+    }
+    return SVC_UNRELATED;
+}
+
 const char* dtcDescriptionPl(const char* code) {
     if (!code) return "Nieznany kod bledu";
     struct Entry { const char* c; const char* d; };

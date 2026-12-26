@@ -476,6 +476,20 @@ size_t formatCsvRow(char* out, size_t outSize,
     return (static_cast<size_t>(n) >= outSize) ? (outSize - 1) : static_cast<size_t>(n);
 }
 
+uint32_t sequentialLogNumber(const char* baseName, const char* prefix) {
+    if (!baseName || !prefix) return 0;
+    size_t plen = strlen(prefix);
+    if (strncmp(baseName, prefix, plen) != 0) return 0;
+    uint32_t num  = 0;
+    size_t digits = 0;
+    const char* p = baseName + plen;
+    for (; *p >= '0' && *p <= '9'; ++p, ++digits) {
+        if (digits >= 6) return 0; // 8 digits = date, not a sequence number
+        num = num * 10 + static_cast<uint32_t>(*p - '0');
+    }
+    return (digits > 0 && strcmp(p, ".csv") == 0) ? num : 0;
+}
+
 bool sanitizeLogFilename(const char* rawName, char* outName, size_t outSize) {
     if (!rawName || !outName || outSize < 6) return false;
 

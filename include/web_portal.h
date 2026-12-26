@@ -24,6 +24,10 @@ public:
     using SettingsChangedCb = void (*)(bool canChanged, bool wifiChanged);
     void setSettingsChangedCallback(SettingsChangedCb cb) { onSettingsChanged_ = cb; }
 
+    // Called between chunks of a file download so sampling and the screen keep running
+    using BackgroundCb = void (*)();
+    void setBackgroundCallback(BackgroundCb cb) { background_ = cb; }
+
 private:
     void registerRoutes();
     void sendJsonEscaped(String& dst, const char* s);
@@ -56,4 +60,5 @@ private:
     bool running_;
     bool mdnsStarted_;
     SettingsChangedCb onSettingsChanged_;
+    BackgroundCb background_;
 };

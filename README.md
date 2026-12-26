@@ -86,7 +86,7 @@ Nazwa sieci i adres są zawsze widoczne na **3. ekranie Cardputera** (klawisz `3
 
 ### Zalecana procedura jazdy próbnej (PB vs LPG)
 1. Rozgrzej silnik 3.6 ERB do temperatury roboczej (**> 80 °C** — zimne próbki są automatycznie odrzucane z mapy 3D).
-2. Włącz zapis CSV (auto-startuje sam po wykryciu obrotów lub ręcznie przyciskiem `Start zapisu CSV` / klawiszem `R`). Możesz włączyć **Tryb Turbo OBD** w Ustawieniach dla szybszego próbkowania korekt i MAP.
+2. Włącz zapis CSV (auto-startuje sam po wykryciu obrotów lub ręcznie przyciskiem `Start zapisu CSV` / klawiszem `R`). Ręczne zatrzymanie wstrzymuje autozapis do ręcznego startu albo zgaszenia silnika na ponad 15 s. Mapa na żywo zbiera kolejne jazdy (PB i LPG) aż do `Zeruj mape` lub restartu. Możesz włączyć **Tryb Turbo OBD** w Ustawieniach dla szybszego próbkowania korekt i MAP.
 3. Zbierz mapę bazową na **`PB`** i jazdę na **`LPG`** (w jednym pliku przełączając `PB` ↔ `LPG` albo w dwóch osobnych plikach).
    - Próbki z **Open Loop (but)** + 1,5 s po powrocie, **hamowania silnikiem (DFCO)** oraz gwałtownych ruchów gazu są automatycznie odfiltrowywane z mapy 3D, a komórki z `< 15` próbkami są wyszarzone.
 4. Po zatrzymaniu wejdź w zakładkę **Pliki**:
@@ -103,7 +103,7 @@ Nazwa sieci i adres są zawsze widoczne na **3. ekranie Cardputera** (klawisz `3
 | `1`, `2`, `3`, `4` lub `Tab` | Zmiana ekranu (`LIVE` / `WYKRES` / `WIFI & LOG` / `CAN & POMOC`) |
 | `F` | Przełączenie znacznika paliwa **`LPG` ↔ `PB`** |
 | `R` lub przycisk `G0` | Start / Stop zapisu pliku CSV |
-| `D` | Włącz / Wyłącz **Tryb DEMO 3.6 ERB** (symulacja jazdy V6 na biurku bez auta!) |
+| `D` | Włącz / Wyłącz **Tryb DEMO 3.6 ERB** (symulacja jazdy V6 na biurku bez auta!). Zapis w DEMO tylko ręczny, do osobnych plików `demo_*.csv` |
 | `B` | Przełączenie prędkości CAN (`Auto` / `500k` / `250k` / `125k`) |
 | `S` | Zamiana pinów CAN TX/RX (`G2/G1` ↔ `G1/G2`) |
 | `W` | Włącz / Wyłącz WiFi AP |

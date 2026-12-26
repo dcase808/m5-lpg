@@ -134,6 +134,15 @@ bool decodeDtcBytes(uint8_t b0, uint8_t b1, char out[6]);
 size_t parseDtcPayload(const uint8_t* payload, size_t len, uint8_t expectedRespSvc,
                        DtcCode* outCodes, size_t maxCodes);
 
+// Meaning of a complete ISO-TP payload received while waiting for the reply to `service`
+enum ServiceReply : uint8_t {
+    SVC_UNRELATED = 0, // Reply to something else (e.g. late Mode 01 frame) -> keep waiting
+    SVC_POSITIVE  = 1,
+    SVC_PENDING   = 2, // 7F xx 78: ECU needs more time -> keep waiting
+    SVC_REFUSED   = 3  // 7F xx NRC
+};
+ServiceReply classifyServiceReply(const uint8_t* payload, size_t len, uint8_t service);
+
 // Built-in Polish description for common Dodge 3.6 ERB / LPG OBD-II DTCs
 const char* dtcDescriptionPl(const char* code);
 

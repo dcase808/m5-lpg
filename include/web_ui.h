@@ -248,7 +248,7 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
     <h3>Analiza pod STAG: <span id="anaName">--</span></h3>
     <label class="chk" style="margin-bottom:6px">
       <input type="checkbox" id="anaFiltChk" checked onchange="renderAnalysis()">
-      Filtr STAG (bez hamowania silnikiem, zimnego &lt;80&deg;C i stanow przejsciowych; Open Loop zawsze odrzucany)
+      Filtr STAG (bez hamowania silnikiem, zimnego &lt;<span id="anaMinEct">80</span>&deg;C i stanow przejsciowych; Open Loop zawsze odrzucany)
     </label>
     <div class="flt-bar" id="anaFltBar">--</div>
     <div class="grid3" id="anaKpi" style="margin-bottom:10px"></div>
@@ -359,7 +359,7 @@ let S={
   hmView:'lpg1',hmData:null,hist:[],
   filesCache:[],
   anaLpgRows:[],anaPbRows:null,anaHm:'lpg1',anaName:'',anaTwoFile:false,
-  dtcTimer:null
+  dtcTimer:null,minEct:80
 };
 
 function $(id){return document.getElementById(id);}
@@ -397,7 +397,7 @@ async function api(url,opts){return fetch(url,opts);}
 async function postForm(url,obj){
   return api(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(obj).toString()});
 }
-function syncTime(){postForm('/api/time',{epoch:String(Math.floor(Date.now()/1000))}).catch(()=>{});}
+function syncTime(){postForm('/api/time',{epoch:String(Math.floor(Date.now()/1000)),tz:String(-new Date().getTimezoneOffset())}).catch(()=>{});}
 
 function bannerClass(st){
   if(st===6)return 'banner s-lean';
@@ -747,6 +747,8 @@ function parseDriveCsv(text){
       st:iSt>=0?c[iSt]:'',fs1:iFs1>=0?c[iFs1]:'',fs2:iFs2>=0?c[iFs2]:''
     });
   }
+  // Logs from firmware <=1.1.0 may start with a wrapped (~2^32) elapsed_ms
+  if(rows.length>1&&rows[0].ms!==null&&rows[1].ms!==null&&rows[0].ms>rows[1].ms)rows[0].ms=0;
   return rows;
 }
 
@@ -770,8 +772,10 @@ function accumulateRowsIntoGrid(rows,grid,opts,forcedFuel,metrics){
   rows.forEach((r,i)=>{
     const mapVal=r.map!==null?r.map:r.load;
     if(metrics&&i%step===0)metrics.chartPts.push({t1:r.t1,t2:r.t2,s1:r.s1});
-    if(metrics&&r.fs1==='OL-OBC'&&mapVal!==null&&mapVal>=75){
-      [r.o1,r.o2].forEach(ov=>{if(ov!==null&&(metrics.minWotO2===null||ov<metrics.minWotO2))metrics.minWotO2=ov;});
+    const fuelTag=(forcedFuel||r.fuel)==='PB'?'PB':'LPG';
+    const fm=metrics.fuel[fuelTag];
+    if(r.fs1==='OL-OBC'&&mapVal!==null&&mapVal>=75){
+      [r.o1,r.o2].forEach(ov=>{if(ov!==null&&(fm.minWotO2===null||ov<fm.minWotO2))fm.minWotO2=ov;});
     }
 
     const ms=(r.ms!==null)?r.ms:(i*200);
@@ -812,7 +816,6 @@ function accumulateRowsIntoGrid(rows,grid,opts,forcedFuel,metrics){
     }
     prev={ms,map:r.map,thr:r.thr};
 
-    const fuelTag=forcedFuel||r.fuel||'LPG';
     const targetGrid=(fuelTag==='PB')?grid.pb:grid.lpg;
     if(r.rpm!==null&&r.rpm>400&&mapVal!==null){
       const rb=rpmBin(r.rpm),mb=mapBin(mapVal);
@@ -820,15 +823,14 @@ function accumulateRowsIntoGrid(rows,grid,opts,forcedFuel,metrics){
       if(r.t2!==null){targetGrid[rb][mb].s2+=r.t2;targetGrid[rb][mb].n2++;}
       metrics.flt.acc++;
     }
-    if(fuelTag==='LPG'||!forcedFuel){
-      if(r.st.includes('BOGATO'))metrics.rich++;
-      else if(r.st.includes('UBOGO'))metrics.lean++;
-      else if(r.st==='OK')metrics.ok++;
-      if(r.t1!==null){metrics.sum1+=r.t1;metrics.n1++;}
-      if(r.t2!==null){metrics.sum2+=r.t2;metrics.n2++;}
-      if(r.t1!==null&&r.t2!==null){
-        const d=Math.abs(r.t1-r.t2);if(d>metrics.maxImb)metrics.maxImb=d;
-      }
+    // KPIs are kept per fuel: averaging PB and LPG together would be meaningless
+    if(r.st.includes('BOGATO'))fm.rich++;
+    else if(r.st.includes('UBOGO'))fm.lean++;
+    else if(r.st==='OK')fm.ok++;
+    if(r.t1!==null){fm.sum1+=r.t1;fm.n1++;}
+    if(r.t2!==null){fm.sum2+=r.t2;fm.n2++;}
+    if(r.t1!==null&&r.t2!==null){
+      const d=Math.abs(r.t1-r.t2);if(d>fm.maxImb)fm.maxImb=d;
     }
   });
 }
@@ -836,7 +838,8 @@ function accumulateRowsIntoGrid(rows,grid,opts,forcedFuel,metrics){
 function computeAnalysis(lpgRows,pbRows,stagFilter,minEct){
   const mk=()=>Array.from({length:6},()=>Array.from({length:6},()=>({s1:0,n1:0,s2:0,n2:0})));
   const grids={lpg:mk(),pb:mk()};
-  const metrics={chartPts:[],rich:0,ok:0,lean:0,sum1:0,n1:0,sum2:0,n2:0,maxImb:0,minWotO2:null,
+  const mkFuel=()=>({rich:0,ok:0,lean:0,sum1:0,n1:0,sum2:0,n2:0,maxImb:0,minWotO2:null});
+  const metrics={chartPts:[],fuel:{LPG:mkFuel(),PB:mkFuel()},
                  flt:{acc:0,ol:0,dfco:0,cold:0,tr:0}};
   const opts={stagFilter,minEct:minEct||80};
   if(pbRows){
@@ -848,43 +851,56 @@ function computeAnalysis(lpgRows,pbRows,stagFilter,minEct){
   }
   const fin=g=>g.map(row=>row.map(c=>({b1:c.n1?c.s1/c.n1:0,n1:c.n1,b2:c.n2?c.s2/c.n2:0,n2:c.n2})));
   const views=deriveAllViews(fin(grids.lpg),fin(grids.pb));
-  return {
-    views,chartPts:metrics.chartPts,flt:metrics.flt,
-    rich:metrics.rich,ok:metrics.ok,lean:metrics.lean,total:metrics.rich+metrics.ok+metrics.lean,
-    avg1:metrics.n1?metrics.sum1/metrics.n1:null,
-    avg2:metrics.n2?metrics.sum2/metrics.n2:null,
-    maxImb:metrics.maxImb,minWotO2:metrics.minWotO2
-  };
+  const kpi=f=>({
+    n:f.n1+f.n2,rich:f.rich,ok:f.ok,lean:f.lean,total:f.rich+f.ok+f.lean,
+    avg1:f.n1?f.sum1/f.n1:null,avg2:f.n2?f.sum2/f.n2:null,
+    maxImb:f.maxImb,minWotO2:f.minWotO2
+  });
+  return {views,chartPts:metrics.chartPts,flt:metrics.flt,lpg:kpi(metrics.fuel.LPG),pb:kpi(metrics.fuel.PB)};
 }
 
 let lastAna=null;
+// Never leave the previous file's result (or its export) under a new name
+function clearAnalysis(msg){
+  lastAna=null;S.anaLpgRows=[];S.anaPbRows=null;
+  ['anaFltBar','anaKpi','anaHmBox','anaSummary'].forEach(id=>{$(id).innerHTML='';});
+  $('anaSummary').classList.add('hidden');
+  drawChart('anaChart',[]);
+  $('anaName').textContent=msg;
+}
+async function fetchCsvRows(name){
+  const r=await api('/api/files/download?inline=1&name='+encodeURIComponent(name));
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return parseDriveCsv(await r.text());
+}
 async function analyzeFile(name){
   $('anaCard').classList.remove('hidden');
-  $('anaName').textContent=name+' (wczytywanie...)';
+  clearAnalysis(name+' (wczytywanie...)');
   try{
-    const r=await api('/api/files/download?inline=1&name='+encodeURIComponent(name));
-    S.anaLpgRows=parseDriveCsv(await r.text());
+    const rows=await fetchCsvRows(name);
+    if(!rows.length){clearAnalysis(name+' - plik nie zawiera danych');return;}
+    S.anaLpgRows=rows;
     S.anaPbRows=null;
     S.anaTwoFile=false;
     S.anaName=name;
     $('anaName').textContent=name+' ('+S.anaLpgRows.length+' wierszy)';
     renderAnalysis();
     $('anaCard').scrollIntoView({behavior:'smooth'});
-  }catch(e){$('anaName').textContent='Blad odczytu pliku';}
+  }catch(e){clearAnalysis('Blad odczytu pliku '+name);}
 }
 
 async function compareTwoFiles(){
   const pbName=$('cmpPb').value,lpgName=$('cmpLpg').value;
   if(!pbName||!lpgName){alert('Wybierz oba pliki (PB i LPG)');return;}
   $('anaCard').classList.remove('hidden');
-  $('anaName').textContent='Wczytywanie '+pbName+' vs '+lpgName+'...';
+  clearAnalysis('Wczytywanie '+pbName+' vs '+lpgName+'...');
   try{
-    const [rPb,rLpg]=await Promise.all([
-      api('/api/files/download?inline=1&name='+encodeURIComponent(pbName)),
-      api('/api/files/download?inline=1&name='+encodeURIComponent(lpgName))
-    ]);
-    S.anaPbRows=parseDriveCsv(await rPb.text());
-    S.anaLpgRows=parseDriveCsv(await rLpg.text());
+    const pbRows=await fetchCsvRows(pbName),lpgRows=await fetchCsvRows(lpgName);
+    if(!pbRows.length||!lpgRows.length){
+      clearAnalysis((pbRows.length?lpgName:pbName)+' - plik nie zawiera danych');return;
+    }
+    S.anaPbRows=pbRows;
+    S.anaLpgRows=lpgRows;
     S.anaTwoFile=true;
     S.anaName=lpgName+'_vs_'+pbName;
     $('anaName').textContent='LPG: '+lpgName+' vs PB: '+pbName;
@@ -893,7 +909,7 @@ async function compareTwoFiles(){
     document.querySelectorAll('#anaHmTabs button').forEach(b=>b.classList.toggle('act',b.textContent.includes('PB B1')&&b.textContent.includes('LPG')));
     renderAnalysis();
     $('anaCard').scrollIntoView({behavior:'smooth'});
-  }catch(e){$('anaName').textContent='Blad wczytywania plikow';}
+  }catch(e){clearAnalysis('Blad wczytywania plikow');}
 }
 
 function setAnaHm(h,btn){
@@ -906,21 +922,24 @@ function setAnaHm(h,btn){
 function renderAnalysis(){
   if(!S.anaLpgRows.length)return;
   const useFilt=$('anaFiltChk').checked;
-  const a=computeAnalysis(S.anaLpgRows,S.anaPbRows,useFilt,80);
+  const a=computeAnalysis(S.anaLpgRows,S.anaPbRows,useFilt,S.minEct);
+  $('anaMinEct').textContent=S.minEct;
   lastAna=a;
   const f=a.flt;
   const isDiff=(S.anaHm==='diff'||S.anaHm==='diff_pb');
   const cov=renderHeatmap('anaHmBox',a.views[S.anaHm],isDiff);
   $('anaFltBar').innerHTML='<span>Przyjeto: <strong>'+f.acc+'</strong> (Pewne komorki: '+cov.reliable+'/36)</span>'
     +'<span>Odrzucono: OL='+f.ol+' | Ham.siln='+f.dfco+' | Zimny='+f.cold+' | Przejsc='+f.tr+'</span>';
-  const pct=x=>a.total?Math.round(x*100/a.total)+'%':'--';
+  const fuelName=a.lpg.n?'LPG':'PB',k=a.lpg.n?a.lpg:a.pb;
+  const pct=x=>k.total?Math.round(x*100/k.total)+'%':'--';
+  const avgTile=(f,b,v)=>`<div class="m"><div class="k">Sr. ${f} Bank ${b} (CL)</div><div class="v ${clsTrim(v)}">${fmtSign(v)}</div></div>`;
   $('anaKpi').innerHTML=`
-    <div class="m"><div class="k">Sr. Bank 1 (CL)</div><div class="v ${clsTrim(a.avg1)}">${fmtSign(a.avg1)}</div></div>
-    <div class="m"><div class="k">Sr. Bank 2 (CL)</div><div class="v ${clsTrim(a.avg2)}">${fmtSign(a.avg2)}</div></div>
-    <div class="m"><div class="k">Max B1&minus;B2</div><div class="v">${a.maxImb.toFixed(1)}%</div></div>
-    <div class="m"><div class="k">BOGATO</div><div class="v c-rich">${pct(a.rich)}</div></div>
-    <div class="m"><div class="k">OK (&plusmn;5%)</div><div class="v c-ok">${pct(a.ok)}</div></div>
-    <div class="m"><div class="k">UBOGO / min O2 but</div><div class="v c-lean">${pct(a.lean)}${a.minWotO2!==null?' / '+a.minWotO2.toFixed(2)+'V':''}</div></div>
+    ${avgTile(fuelName,1,k.avg1)}${avgTile(fuelName,2,k.avg2)}
+    ${(a.lpg.n&&a.pb.n)?avgTile('PB',1,a.pb.avg1)+avgTile('PB',2,a.pb.avg2):''}
+    <div class="m"><div class="k">Max B1&minus;B2 (${fuelName})</div><div class="v">${k.maxImb.toFixed(1)}%</div></div>
+    <div class="m"><div class="k">BOGATO (${fuelName})</div><div class="v c-rich">${pct(k.rich)}</div></div>
+    <div class="m"><div class="k">OK (&plusmn;5%)</div><div class="v c-ok">${pct(k.ok)}</div></div>
+    <div class="m"><div class="k">UBOGO / min O2 but</div><div class="v c-lean">${pct(k.lean)}${k.minWotO2!==null?' / '+k.minWotO2.toFixed(2)+'V':''}</div></div>
   `;
   drawChart('anaChart',a.chartPts);
   const sumHtml=buildStagSummaryHtml(a.views,S.anaHm);
@@ -943,13 +962,15 @@ async function fetchDtc(){
     const r=await api('/api/dtc');
     const j=await r.json();
     $('dtcMsg').textContent=j.msg||'--';
-    const renderList=(elId,arr,isPend)=>{
+    const renderList=(elId,arr,isPend,ok)=>{
+      if(j.busy){$(elId).innerHTML='<p style="color:var(--mut);font-size:13px">Odczyt...</p>';return;}
       if(!j.hasRes){$(elId).innerHTML='<p style="color:var(--mut);font-size:13px">Kliknij Odczytaj bledy</p>';return;}
+      if(!ok){$(elId).innerHTML='<p class="c-lean" style="font-size:13px;font-weight:700">Nie odczytano - ECU nie odpowiedzialo (to NIE znaczy, ze brak bledow)</p>';return;}
       if(!arr.length){$(elId).innerHTML='<p class="c-ok" style="font-size:13px;font-weight:700">Brak bledow</p>';return;}
       $(elId).innerHTML=arr.map(x=>`<div class="dtc-row"><span class="dtc-code ${isPend?'pend':''}">${x.c}</span><div>${x.d}</div></div>`).join('');
     };
-    renderList('dtcStored',j.stored||[],false);
-    renderList('dtcPending',j.pending||[],true);
+    renderList('dtcStored',j.stored||[],false,j.stOk);
+    renderList('dtcPending',j.pending||[],true,j.pdOk);
     if(j.busy){
       clearTimeout(S.dtcTimer);
       S.dtcTimer=setTimeout(fetchDtc,350);
@@ -983,7 +1004,7 @@ async function loadSettings(){
     $('cSwap').checked=!!c.swapPins;
     $('cTurbo').checked=!!c.turboObd;
     $('cStagFilt').checked=!!c.stagFilt;
-    $('cMinEct').value=c.minEct;
+    $('cMinEct').value=c.minEct;S.minEct=c.minEct;
     $('cOk').value=c.okThr;
     $('cWarn').value=c.warnThr;
     $('cInt').value=String(c.logMs);
@@ -1007,13 +1028,16 @@ async function saveSettings(){
     const r=await postForm('/api/settings',p);
     $('cfgMsg').textContent=await r.text();
     $('cfgMsg').style.color=r.ok?'#4ade80':'#f87171';
+    if(r.ok)S.minEct=Math.min(100,Math.max(40,parseInt(p.minEct,10)||80));
   }catch(e){$('cfgMsg').textContent='Blad zapisu';}
 }
 
 setInterval(()=>{pollLive();},350);
 setInterval(()=>{if(S.tab==='live')fetchHistory();},1500);
 setInterval(()=>{if(S.tab==='map')fetchHeatmap();},2000);
+setInterval(syncTime,60000);
 syncTime();
+loadSettings();
 pollLive();
 fetchHistory();
 </script>

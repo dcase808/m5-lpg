@@ -37,10 +37,10 @@ static const char* baudModeLabel(uint8_t mode) {
 
 static void toggleLogging() {
     if (gLogger.isLogging()) {
-        gLogger.stopSession();
+        gLogger.userStop();
         gUi.showToast("Zapis CSV ZATRZYMANY");
     } else {
-        if (gLogger.startSession()) {
+        if (gLogger.userStart()) {
             gUi.showToast("Zapis CSV START");
         } else {
             gUi.showToast("Blad startu zapisu!");
@@ -77,6 +77,8 @@ static void handleKeyboard() {
                                           ? fuel::FUEL_PB
                                           : fuel::FUEL_LPG;
                 gObd.setFuelMode(next);
+                gSettings.fuelIsPb = (next == fuel::FUEL_PB);
+                SettingsStore::save(gSettings);
                 gUi.showToast(next == fuel::FUEL_PB ? "Paliwo: BENZYNA (PB)" : "Paliwo: GAZ (LPG)");
                 break;
             }
@@ -142,6 +144,15 @@ static void handleKeyboard() {
     }
 }
 
+static void serviceTelemetry() {
+    uint32_t now = millis();
+    gObd.update(now);
+    fuel::MixtureAssessment assess = fuel::classifyMixture(
+        gObd.data(), gSettings.okThresholdPct, gSettings.warnThresholdPct);
+    gLogger.update(now, gObd.data(), assess, gSettings);
+    gUi.update(now, gSettings, gObd, assess, gLogger, gPortal);
+}
+
 void setup() {
     auto cfg = M5.config();
     M5Cardputer.begin(cfg, true); // Enable Cardputer-Adv TCA8418 I2C keyboard
@@ -153,26 +164,19 @@ void setup() {
     gUi.showToast("M5 FuelTrim 3.6 ERB");
 
     gLogger.begin();
+    gObd.setFuelMode(gSettings.fuelIsPb ? fuel::FUEL_PB : fuel::FUEL_LPG);
     gObd.begin(gSettings);
 
     gPortal.setSettingsChangedCallback(onWebSettingsChanged);
+    gPortal.setBackgroundCallback(serviceTelemetry);
     if (gSettings.wifiEnabled) {
         gPortal.begin(gSettings, gObd, gLogger);
     }
 }
 
 void loop() {
-    uint32_t now = millis();
-
     M5Cardputer.update();
     handleKeyboard();
-
-    gObd.update(now);
-
-    fuel::MixtureAssessment assess = fuel::classifyMixture(
-        gObd.data(), gSettings.okThresholdPct, gSettings.warnThresholdPct);
-
-    gLogger.update(now, gObd.data(), assess, gSettings);
+    serviceTelemetry();
     gPortal.update();
-    gUi.update(now, gSettings, gObd, assess, gLogger, gPortal);
 }

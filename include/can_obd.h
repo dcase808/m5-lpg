@@ -9,6 +9,8 @@
 struct DtcState {
     bool busy;
     bool hasResult;
+    bool storedOk;  // ECU really answered Mode 03 (an empty list then means "no codes")
+    bool pendingOk; // Same for Mode 07
     obd::DtcCode stored[obd::MAX_DTCS];
     uint8_t storedCount;
     obd::DtcCode pending[obd::MAX_DTCS];
@@ -47,6 +49,7 @@ public:
 private:
     enum State : uint8_t {
         ST_STOPPED = 0,
+        ST_LISTEN, // AUTO baud: receive-only until the bus speed is known
         ST_PROBE_SEND,
         ST_PROBE_WAIT,
         ST_DISCOVER_20_SEND,
@@ -75,13 +78,20 @@ private:
         bool extended;
     };
 
-    bool startTwai(uint32_t baudKbps);
+    bool startTwai(uint32_t baudKbps, bool listenOnly = false);
     void stopTwai();
     bool sendFrame(const obd::CanFrame& frame);
     bool readFrame(obd::CanFrame& out);
     void checkBusHealth(uint32_t nowMs);
 
     void buildProbeList();
+    void startProbing(uint32_t nowMs);
+    void beginListen(uint8_t idx, uint32_t nowMs);
+    void selectProbe(uint8_t idx, uint32_t nowMs);
+    uint8_t nextProbe(uint8_t from) const;
+    void clearLiveData();
+    void resetDtc();
+    void failDtc(const char* text);
     void buildPollSchedule();
     void applyDecodedPid(const obd::DecodedPid& dec, uint32_t nowMs);
     void updateDemoSimulation(uint32_t nowMs);
@@ -109,6 +119,13 @@ private:
     uint8_t probeCount_;
     uint8_t probeIdx_;
     uint8_t probeAttempts_;
+
+    bool listenOnly_;
+    uint8_t listenIdx_;
+    uint8_t noisyBauds_;        // Bit per LISTEN_BAUDS entry: traffic at a different speed
+    uint32_t confirmedBaudKbps_; // Speed at which a valid frame was received (0 = unknown)
+    uint32_t lastFrameMs_;
+    uint32_t dtcTimeoutMs_;
 
     uint32_t mask00_;
     uint32_t mask20_;

@@ -255,4 +255,18 @@ size_t formatCsvRow(char* out, size_t outSize,
 
 bool sanitizeLogFilename(const char* rawName, char* outName, size_t outSize);
 
+// Number of a sequential log name ("jazda_0007.csv" -> 7); 0 for anything else, incl. dated names.
+uint32_t sequentialLogNumber(const char* baseName, const char* prefix);
+
+// Time since startMs, clamped to 0 when startMs was taken slightly after nowMs in the same loop pass.
+inline uint32_t elapsedSince(uint32_t nowMs, uint32_t startMs) {
+    uint32_t dt = nowMs - startMs;
+    return (dt > 0x7FFFFFFFUL) ? 0 : dt;
+}
+
+// Engine confirmed running from a real RPM reading (ignition-on alone does not count).
+inline bool isEngineRunning(const TelemetryData& d) {
+    return (d.ecuConnected || d.demoMode) && d.hasRpm && d.rpm > 200.0f;
+}
+
 } // namespace fuel

@@ -66,6 +66,7 @@ struct AppSettings {
     uint16_t logIntervalMs; // CSV sample interval in ms (200, 500, 1000)
     bool autoLog;           // Automatically start logging when ECU/RPM active
     bool buzzerAlert;       // Beep on critically lean condition
+    bool fuelIsPb;          // Last selected fuel tag (kept across restarts)
     bool flipScreen180;     // Flip horizontal display 180 deg (e.g. dash mount)
 };
 
@@ -87,5 +88,6 @@ inline void setDefaultSettings(AppSettings& s) {
     s.logIntervalMs     = 200;
     s.autoLog           = true;
     s.buzzerAlert       = false;
+    s.fuelIsPb          = false;
     s.flipScreen180     = false;
 }

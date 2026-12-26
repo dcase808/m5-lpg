@@ -21,7 +21,8 @@ WebPortal::WebPortal()
       server_(80),
       running_(false),
       mdnsStarted_(false),
-      onSettingsChanged_(nullptr) {}
+      onSettingsChanged_(nullptr),
+      background_(nullptr) {}
 
 bool WebPortal::begin(AppSettings& settings, CanObd& obd, DataLogger& logger) {
     settings_ = &settings;
@@ -151,7 +152,7 @@ void WebPortal::handleTimeSync() {
     String ep = server_.arg("epoch");
     if (ep.length() >= 10) {
         uint64_t sec = strtoull(ep.c_str(), nullptr, 10);
-        logger_->setUnixTime(sec, millis());
+        logger_->setUnixTime(sec, static_cast<int32_t>(server_.arg("tz").toInt()), millis());
     }
     server_.send(200, "application/json", "{\"ok\":true}");
 }
@@ -323,6 +324,8 @@ void WebPortal::handleDtcGet() {
     j.reserve(1024);
     j += "{\"busy\":"; j += (ds.busy ? "true" : "false");
     j += ",\"hasRes\":"; j += (ds.hasResult ? "true" : "false");
+    j += ",\"stOk\":"; j += (ds.storedOk ? "true" : "false");
+    j += ",\"pdOk\":"; j += (ds.pendingOk ? "true" : "false");
     j += ",\"msg\":\""; sendJsonEscaped(j, ds.message);
     j += "\",\"stored\":[";
     for (uint8_t i = 0; i < ds.storedCount; ++i) {
@@ -355,7 +358,12 @@ void WebPortal::handleDtcClear() {
 
 void WebPortal::handleFuelMode() {
     String m = server_.arg("mode");
-    obd_->setFuelMode(m.equalsIgnoreCase("PB") ? fuel::FUEL_PB : fuel::FUEL_LPG);
+    bool pb  = m.equalsIgnoreCase("PB");
+    obd_->setFuelMode(pb ? fuel::FUEL_PB : fuel::FUEL_LPG);
+    if (settings_->fuelIsPb != pb) {
+        settings_->fuelIsPb = pb;
+        SettingsStore::save(*settings_);
+    }
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -366,12 +374,12 @@ void WebPortal::handleDemoMode() {
 }
 
 void WebPortal::handleLogStart() {
-    bool ok = logger_->startSession();
+    bool ok = logger_->userStart();
     server_.send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
 void WebPortal::handleLogStop() {
-    logger_->stopSession();
+    logger_->userStop();
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -426,8 +434,25 @@ void WebPortal::handleFileDownload() {
         server_.sendHeader("Content-Disposition", disp);
     }
     server_.sendHeader("Cache-Control", "no-store");
-    server_.streamFile(f, "text/csv; charset=utf-8");
+
+    // The active file may grow while being sent: send exactly the announced size
+    size_t left = f.size();
+    server_.setContentLength(left);
+    server_.send(200, "text/csv; charset=utf-8", "");
+
+    static uint8_t buf[2048];
+    auto client = server_.client();
+    logger_->setReading(true);
+    while (left > 0 && client.connected()) {
+        size_t want = (left < sizeof(buf)) ? left : sizeof(buf);
+        size_t got  = f.read(buf, want);
+        if (got == 0 || got > want || client.write(buf, got) != got) break;
+        left -= got;
+        if (background_) background_();
+    }
+    logger_->setReading(false);
     f.close();
+    if (left > 0) client.stop(); // Incomplete: let the browser report a failed download
 }
 
 void WebPortal::handleFileDelete() {

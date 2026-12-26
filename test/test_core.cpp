@@ -1,3 +1,4 @@
+#include "auto_log.h"
 #include "fuel_trim.h"
 #include "obd_protocol.h"
 
@@ -224,7 +225,77 @@ static void testCsvAndFilename() {
     assert(!fuel::sanitizeLogFilename("jazda.txt", clean, sizeof(clean)));
 }
 
+static void testAutoLog() {
+    using A = AutoLogControl;
+    A a;
+    // Ignition only: never starts
+    assert(a.update(0, true, false, false) == A::NONE);
+    assert(a.update(100, true, true, false) == A::START);
+    // Manual stop with the engine running must hold, however long the drive is
+    a.userStopped();
+    for (uint32_t t = 200; t < 600000; t += 200) assert(a.update(t, true, true, false) == A::NONE);
+    // Short stall does not release the hold, a real engine-off does
+    assert(a.update(600000, true, false, false) == A::NONE);
+    assert(a.update(610000, true, false, false) == A::NONE);
+    assert(a.update(610200, true, true, false) == A::NONE);
+    assert(a.update(620000, true, false, false) == A::NONE);
+    assert(a.update(635001, true, false, false) == A::NONE);
+    assert(a.update(636000, true, true, false) == A::START);
+    // Auto stop 15 s after engine off
+    assert(a.update(640000, true, false, true) == A::NONE);
+    assert(a.update(655000, true, false, true) == A::NONE);
+    assert(a.update(655001, true, false, true) == A::STOP);
+    // Manual start with engine off gets its own 15 s
+    a.userStarted();
+    assert(a.update(700000, true, false, true) == A::NONE);
+    // Storage failure: retry only after a pause
+    a.storageFailed(710000);
+    assert(a.update(710001, true, true, false) == A::NONE);
+    assert(a.update(720000, true, true, false) == A::START);
+    // Disabled auto-log does nothing
+    A off;
+    assert(off.update(0, false, true, false) == A::NONE);
+}
+
+static void testLogHelpers() {
+    assert(fuel::elapsedSince(5000, 5012) == 0); // Session opened later in the same loop pass
+    assert(fuel::elapsedSince(5012, 5000) == 12);
+    assert(fuel::elapsedSince(5, 0xFFFFFFFBUL) == 10); // millis() rollover
+
+    assert(fuel::sequentialLogNumber("jazda_0007.csv", "jazda_") == 7);
+    assert(fuel::sequentialLogNumber("jazda_20261226_193500.csv", "jazda_") == 0);
+    assert(fuel::sequentialLogNumber("jazda_20261227.csv", "jazda_") == 0);
+    assert(fuel::sequentialLogNumber("demo_0003.csv", "jazda_") == 0);
+
+    fuel::TelemetryData d{};
+    d.ecuConnected = true;
+    d.hasStft1     = true;
+    assert(!fuel::isEngineRunning(d)); // No RPM reading yet
+    d.hasRpm = true;
+    assert(!fuel::isEngineRunning(d));
+    d.rpm = 700.0f;
+    assert(fuel::isEngineRunning(d));
+}
+
+static void testServiceReply() {
+    const uint8_t none[]    = {0x43, 0x00};
+    const uint8_t refused[] = {0x7F, 0x03, 0x11};
+    const uint8_t pending[] = {0x7F, 0x03, 0x78};
+    const uint8_t rpm[]     = {0x41, 0x0C, 0x10, 0x00};
+    const uint8_t cleared[] = {0x44};
+    assert(obd::classifyServiceReply(none, 2, 0x03) == obd::SVC_POSITIVE);
+    assert(obd::classifyServiceReply(none, 1, 0x03) == obd::SVC_UNRELATED);
+    assert(obd::classifyServiceReply(refused, 3, 0x03) == obd::SVC_REFUSED);
+    assert(obd::classifyServiceReply(refused, 3, 0x07) == obd::SVC_UNRELATED);
+    assert(obd::classifyServiceReply(pending, 3, 0x03) == obd::SVC_PENDING);
+    assert(obd::classifyServiceReply(rpm, 4, 0x03) == obd::SVC_UNRELATED);
+    assert(obd::classifyServiceReply(cleared, 1, 0x04) == obd::SVC_POSITIVE);
+}
+
 int main() {
+    testAutoLog();
+    testLogHelpers();
+    testServiceReply();
     testObdFrameBuildAndParse();
     testIsoTpAndDtcDecoding();
     testStrictOpenLoopDfcoColdTransientFilters();

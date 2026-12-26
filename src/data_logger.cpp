@@ -17,9 +17,12 @@ DataLogger::DataLogger()
       lastLogMs_(0),
       lastFlushMs_(0),
       lastHistoryMs_(0),
-      ecuLostSinceMs_(0),
+      storageFault_(false),
+      reading_(false),
+      demo_(false),
       timeSynced_(false),
       syncEpochSec_(0),
+      tzOffsetMin_(0),
       syncMillis_(0) {
     activeFilename_[0] = '\0';
     activePath_[0]     = '\0';
@@ -91,9 +94,11 @@ bool DataLogger::ensureLogsDir() {
     return true;
 }
 
-void DataLogger::setUnixTime(uint64_t epochSec, uint32_t nowMs) {
+void DataLogger::setUnixTime(uint64_t epochSec, int32_t tzOffsetMin, uint32_t nowMs) {
     // Sanity check: year >= 2024
     if (epochSec < 1704067200ULL) return;
+    if (tzOffsetMin < -14 * 60 || tzOffsetMin > 14 * 60) tzOffsetMin = 0;
+    tzOffsetMin_  = tzOffsetMin;
     syncEpochSec_ = epochSec;
     syncMillis_   = nowMs;
     timeSynced_   = true;
@@ -105,7 +110,7 @@ void DataLogger::formatIsoTime(uint32_t nowMs, char* out, size_t outSize) const 
         out[0] = '\0';
         return;
     }
-    uint64_t deltaSec = static_cast<uint64_t>(nowMs - syncMillis_) / 1000ULL;
+    uint64_t deltaSec = static_cast<uint64_t>(fuel::elapsedSince(nowMs, syncMillis_)) / 1000ULL;
     time_t t = static_cast<time_t>(syncEpochSec_ + deltaSec);
     struct tm tmUtc{};
     gmtime_r(&t, &tmUtc);
@@ -115,13 +120,16 @@ void DataLogger::formatIsoTime(uint32_t nowMs, char* out, size_t outSize) const 
 }
 
 void DataLogger::generateFilename(char* out, size_t outSize) {
+    const char* prefix = demo_ ? "demo_" : "jazda_";
     fs::FS* fs = activeFs();
     if (timeSynced_) {
         uint64_t deltaSec = static_cast<uint64_t>(millis() - syncMillis_) / 1000ULL;
-        time_t t = static_cast<time_t>(syncEpochSec_ + deltaSec);
+        // Local time of the phone in the filename (iso_time column stays UTC)
+        time_t t = static_cast<time_t>(static_cast<int64_t>(syncEpochSec_ + deltaSec) +
+                                       static_cast<int64_t>(tzOffsetMin_) * 60);
         struct tm tmUtc{};
         gmtime_r(&t, &tmUtc);
-        snprintf(out, outSize, "jazda_%04d%02d%02d_%02d%02d%02d.csv",
+        snprintf(out, outSize, "%s%04d%02d%02d_%02d%02d%02d.csv", prefix,
                  tmUtc.tm_year + 1900, tmUtc.tm_mon + 1, tmUtc.tm_mday,
                  tmUtc.tm_hour, tmUtc.tm_min, tmUtc.tm_sec);
         char full[80];
@@ -141,26 +149,43 @@ void DataLogger::generateFilename(char* out, size_t outSize) {
                 const char* full = entry.name();
                 const char* base = strrchr(full, '/');
                 base = base ? (base + 1) : full;
-                unsigned long num = 0;
-                if (sscanf(base, "jazda_%lu.csv", &num) == 1) {
-                    if (num > maxNum) maxNum = static_cast<uint32_t>(num);
-                }
+                uint32_t num = fuel::sequentialLogNumber(base, prefix);
+                if (num > maxNum) maxNum = num;
                 entry.close();
                 entry = dir.openNextFile();
             }
             dir.close();
         }
     }
-    snprintf(out, outSize, "jazda_%04lu.csv", static_cast<unsigned long>(maxNum + 1));
+    snprintf(out, outSize, "%s%04lu.csv", prefix, static_cast<unsigned long>(maxNum + 1));
+}
+
+bool DataLogger::userStart() {
+    auto_.userStarted();
+    return startSession();
+}
+
+void DataLogger::userStop() {
+    auto_.userStopped();
+    stopSession();
+}
+
+void DataLogger::failSession(const char* msg) {
+    stopSession();
+    storageFault_ = true;
+    auto_.storageFailed(millis());
+    setError(msg);
 }
 
 bool DataLogger::startSession() {
     if (logging_) return true;
 
     fs::FS* fs = activeFs();
-    if (!fs) {
+    if (!fs || storageFault_) {
+        if (reading_) return false;
         if (!remount()) return false;
-        fs = activeFs();
+        fs            = activeFs();
+        storageFault_ = false;
     }
 
     uint64_t minFree = (backend_ == STORAGE_SD) ? (512ULL * 1024ULL) : (64ULL * 1024ULL);
@@ -175,14 +200,18 @@ bool DataLogger::startSession() {
 
     activeFile_ = fs->open(activePath_, FILE_WRITE);
     if (!activeFile_) {
-        setError("Nie udalo sie otworzyc pliku CSV");
+        failSession("Nie udalo sie otworzyc pliku CSV");
         activeFilename_[0] = '\0';
         activePath_[0]     = '\0';
         return false;
     }
 
     const char* hdr = fuel::csvHeader();
-    activeFile_.write(reinterpret_cast<const uint8_t*>(hdr), strlen(hdr));
+    if (activeFile_.write(reinterpret_cast<const uint8_t*>(hdr), strlen(hdr)) != strlen(hdr)) {
+        activeFile_.close();
+        failSession("Blad zapisu naglowka CSV");
+        return false;
+    }
     activeFile_.flush();
 
     uint32_t now    = millis();
@@ -192,7 +221,7 @@ bool DataLogger::startSession() {
     rowsSinceFlush_ = 0;
     lastLogMs_      = 0;
     lastFlushMs_    = now;
-    stats_.reset();
+    // The live map is NOT cleared here: it collects PB and LPG drives until "Zeruj mape"
     setError("");
     return true;
 }
@@ -208,13 +237,22 @@ void DataLogger::stopSession() {
 
 uint32_t DataLogger::sessionDurationSec(uint32_t nowMs) const {
     if (!logging_) return 0;
-    return (nowMs - sessionStartMs_) / 1000UL;
+    return fuel::elapsedSince(nowMs, sessionStartMs_) / 1000UL;
 }
 
 void DataLogger::update(uint32_t nowMs,
                         const fuel::TelemetryData& data,
                         const fuel::MixtureAssessment& assess,
                         const AppSettings& settings) {
+    // Entering / leaving demo: close the file and keep simulated samples out of the real map
+    if (data.demoMode != demo_) {
+        stopSession();
+        demo_ = data.demoMode;
+        history_.clear();
+        demoStats_.reset();
+    }
+    fuel::SessionStats& liveStats = demo_ ? demoStats_ : stats_;
+
     bool activeSignal = (data.ecuConnected || data.demoMode) && (data.hasBank1() || data.hasRpm || data.hasWidebandLambda);
 
     // Update live history ring at ~2.5 Hz (every 400 ms) for smooth ~64s graph
@@ -222,27 +260,20 @@ void DataLogger::update(uint32_t nowMs,
         lastHistoryMs_ = nowMs;
         history_.push(fuel::makeHistoryPoint(nowMs, data, assess));
         if (!logging_) {
-            stats_.addSample(nowMs, data, assess, settings.stagFilterEnabled, settings.minCoolantC);
+            liveStats.addSample(nowMs, data, assess, settings.stagFilterEnabled, settings.minCoolantC);
         }
     }
 
-    // Auto-start / auto-stop logging when ECU connects or ignition shuts off
-    if (settings.autoLog) {
-        bool engineRunning = activeSignal && (!data.hasRpm || data.rpm > 200.0f);
-        if (engineRunning) {
-            ecuLostSinceMs_ = 0;
-            if (!logging_ && backend_ != STORAGE_NONE) {
-                startSession();
-            }
-        } else if (logging_) {
-            if (ecuLostSinceMs_ == 0) {
-                ecuLostSinceMs_ = nowMs;
-            } else if (nowMs - ecuLostSinceMs_ > 15000UL) {
-                // Cleanly close log 15 seconds after engine/ECU turns off
-                stopSession();
-                ecuLostSinceMs_ = 0;
-            }
-        }
+    // Auto-start / auto-stop with the engine (never in demo)
+    switch (auto_.update(nowMs, settings.autoLog && !demo_, fuel::isEngineRunning(data), logging_)) {
+        case AutoLogControl::START:
+            if (!startSession()) auto_.storageFailed(nowMs);
+            break;
+        case AutoLogControl::STOP:
+            stopSession();
+            break;
+        default:
+            break;
     }
 
     if (!logging_ || !activeSignal) {
@@ -260,19 +291,19 @@ void DataLogger::update(uint32_t nowMs,
     formatIsoTime(nowMs, iso, sizeof(iso));
 
     char row[320];
-    size_t len = fuel::formatCsvRow(row, sizeof(row), data, assess, nowMs - sessionStartMs_, iso);
+    size_t len = fuel::formatCsvRow(row, sizeof(row), data, assess,
+                                    fuel::elapsedSince(nowMs, sessionStartMs_), iso);
     if (len > 0 && activeFile_) {
         size_t written = activeFile_.write(reinterpret_cast<const uint8_t*>(row), len);
         if (written != len) {
-            setError("Blad zapisu (brak miejsca?)");
-            stopSession();
+            failSession("Blad zapisu (karta SD / brak miejsca?)");
             return;
         }
         sessionRows_++;
         rowsSinceFlush_++;
-        stats_.addSample(nowMs, data, assess, settings.stagFilterEnabled, settings.minCoolantC);
+        liveStats.addSample(nowMs, data, assess, settings.stagFilterEnabled, settings.minCoolantC);
 
-        if (rowsSinceFlush_ >= 15 || (nowMs - lastFlushMs_ >= 2000UL)) {
+        if (rowsSinceFlush_ >= 15 || (fuel::elapsedSince(nowMs, lastFlushMs_) >= 2000UL)) {
             activeFile_.flush();
             rowsSinceFlush_ = 0;
             lastFlushMs_    = nowMs;
@@ -282,6 +313,7 @@ void DataLogger::update(uint32_t nowMs,
             if (freeBytes() < minFree) {
                 setError("Pamiec pelna - zatrzymano zapis");
                 stopSession();
+                auto_.storageFailed(nowMs);
             }
         }
     }

@@ -6,6 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 
+// Speeds tried in AUTO mode
+static constexpr uint32_t LISTEN_BAUDS[2]  = {500, 250};
+static constexpr uint32_t LISTEN_MS        = 300;
+static constexpr uint32_t BAUD_FORGET_MS   = 30000; // Silent bus this long -> detect speed again
+static constexpr uint32_t DTC_REPLY_MS     = 450;
+static constexpr uint32_t DTC_PENDING_MS   = 5000;  // After "response pending" (7F xx 78)
+
 CanObd::CanObd()
     : pendingDtcCmd_(DTC_CMD_NONE),
       state_(ST_STOPPED),
@@ -21,6 +28,12 @@ CanObd::CanObd()
       probeCount_(0),
       probeIdx_(0),
       probeAttempts_(0),
+      listenOnly_(false),
+      listenIdx_(0),
+      noisyBauds_(0),
+      confirmedBaudKbps_(0),
+      lastFrameMs_(0),
+      dtcTimeoutMs_(DTC_REPLY_MS),
       mask00_(0),
       mask20_(0),
       mask40_(0),
@@ -39,10 +52,35 @@ CanObd::CanObd()
       consecutiveTimeouts_(0) {
     setDefaultSettings(settings_);
     memset(&data_, 0, sizeof(data_));
-    memset(&dtc_, 0, sizeof(dtc_));
     data_.fuelMode = fuelMode_;
     setStatus("Inicjalizacja CAN...");
+    resetDtc();
+}
+
+void CanObd::resetDtc() {
+    memset(&dtc_, 0, sizeof(dtc_));
+    pendingDtcCmd_ = DTC_CMD_NONE;
     setDtcMessage("Kliknij Odczytaj aby zeskanowac ECU");
+}
+
+// Ends a queued / running DTC command, so it cannot fire later after a reconnect
+void CanObd::failDtc(const char* text) {
+    if (!dtc_.busy) return;
+    pendingDtcCmd_ = DTC_CMD_NONE;
+    dtc_.busy      = false;
+    setDtcMessage(text);
+}
+
+// Forget measured values (keeps counters) so stale readings are never logged after a reconnect
+void CanObd::clearLiveData() {
+    uint32_t tx = data_.txFrames, rx = data_.rxFrames, err = data_.canErrors;
+    memset(&data_, 0, sizeof(data_));
+    data_.txFrames       = tx;
+    data_.rxFrames       = rx;
+    data_.canErrors      = err;
+    data_.fuelMode       = fuelMode_;
+    data_.activeBaudKbps = currentBaudKbps_;
+    useDirectPcm11_      = false;
 }
 
 void CanObd::setStatus(const char* text) {
@@ -64,6 +102,8 @@ bool CanObd::requestDtcScan() {
     if (demoMode_) {
         dtc_.busy         = false;
         dtc_.hasResult    = true;
+        dtc_.storedOk     = true;
+        dtc_.pendingOk    = true;
         dtc_.storedCount  = 0;
         dtc_.pendingCount = 0;
         if (!demoDtcCleared_) {
@@ -97,6 +137,8 @@ bool CanObd::requestDtcClear() {
         dtc_.hasResult    = true;
         dtc_.storedCount  = 0;
         dtc_.pendingCount = 0;
+        dtc_.storedOk     = true;
+        dtc_.pendingOk    = true;
         setDtcMessage("DEMO: bledy DTC skasowane (Mode 04)");
         return true;
     }
@@ -129,16 +171,15 @@ bool CanObd::reconfigure(const AppSettings& settings) {
     data_.demoMode  = keepDemo;
     data_.fuelMode  = fuelMode_;
     useDirectPcm11_ = false;
-    pendingDtcCmd_  = DTC_CMD_NONE;
-    dtc_.busy       = false;
+    failDtc("Przerwano (zmiana ustawien CAN)");
 
     mask00_ = 0;
     mask20_ = 0;
     mask40_ = 0;
     consecutiveTimeouts_ = 0;
     buildProbeList();
-    probeIdx_      = 0;
-    probeAttempts_ = 0;
+    confirmedBaudKbps_ = 0;
+    noisyBauds_        = 0;
 
     if (demoMode_) {
         setStatus("Tryb DEMO (3.6 ERB V6)");
@@ -151,21 +192,12 @@ bool CanObd::reconfigure(const AppSettings& settings) {
         return false;
     }
 
-    currentBaudKbps_ = probes_[0].baudKbps;
-    currentExtended_ = probes_[0].extended;
-    if (!startTwai(currentBaudKbps_)) {
+    startProbing(millis());
+    if (!driverInstalled_) {
         setStatus("Blad sterownika TWAI");
         state_ = ST_STOPPED;
         return false;
     }
-
-    state_     = ST_PROBE_SEND;
-    stateTsMs_ = millis();
-    char msg[48];
-    snprintf(msg, sizeof(msg), "Szukam ECU (%luk %s)",
-             static_cast<unsigned long>(currentBaudKbps_),
-             currentExtended_ ? "29b" : "11b");
-    setStatus(msg);
     return true;
 }
 
@@ -184,6 +216,7 @@ void CanObd::setDemoMode(bool enabled) {
         stopTwai();
         memset(&data_, 0, sizeof(data_));
         demoDtcCleared_      = false;
+        resetDtc();
         data_.demoMode       = true;
         data_.ecuConnected   = true;
         data_.fuelMode       = fuelMode_;
@@ -193,6 +226,7 @@ void CanObd::setDemoMode(bool enabled) {
         lastDemoTickMs_      = 0;
         setStatus("Tryb DEMO (3.6 ERB V6)");
     } else {
+        resetDtc(); // Demo codes must not look like real ones
         reconfigure(settings_);
     }
 }
@@ -231,13 +265,13 @@ void CanObd::buildProbeList() {
     }
 }
 
-bool CanObd::startTwai(uint32_t baudKbps) {
+bool CanObd::startTwai(uint32_t baudKbps, bool listenOnly) {
     stopTwai();
 
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
         static_cast<gpio_num_t>(txPin_),
         static_cast<gpio_num_t>(rxPin_),
-        TWAI_MODE_NORMAL
+        listenOnly ? TWAI_MODE_LISTEN_ONLY : TWAI_MODE_NORMAL
     );
     g_config.rx_queue_len = 32;
     g_config.tx_queue_len = 12;
@@ -265,6 +299,7 @@ bool CanObd::startTwai(uint32_t baudKbps) {
     }
 
     driverInstalled_     = true;
+    listenOnly_          = listenOnly;
     currentBaudKbps_     = baudKbps;
     data_.activeBaudKbps = baudKbps;
     return true;
@@ -278,7 +313,7 @@ void CanObd::stopTwai() {
 }
 
 bool CanObd::sendFrame(const obd::CanFrame& frame) {
-    if (!driverInstalled_) return false;
+    if (!driverInstalled_ || listenOnly_) return false;
 
     twai_message_t msg{};
     msg.identifier       = frame.id;
@@ -303,6 +338,9 @@ bool CanObd::readFrame(obd::CanFrame& out) {
     if (twai_receive(&msg, 0) != ESP_OK) {
         return false;
     }
+    // Any frame with a valid CRC proves the bus speed
+    confirmedBaudKbps_ = currentBaudKbps_;
+    lastFrameMs_       = millis();
     if (msg.rtr) {
         return false;
     }
@@ -324,18 +362,77 @@ void CanObd::checkBusHealth(uint32_t nowMs) {
 
     if (info.state == TWAI_STATE_BUS_OFF) {
         data_.canErrors++;
-        data_.ecuConnected = false;
+        clearLiveData();
+        failDtc("Przerwano: blad magistrali CAN");
         setStatus("CAN Bus-Off - restart...");
         twai_initiate_recovery();
         state_     = ST_RECOVERY;
         stateTsMs_ = nowMs;
     } else if (state_ == ST_RECOVERY && info.state == TWAI_STATE_STOPPED) {
-        if (twai_start() == ESP_OK) {
-            state_     = ST_PROBE_SEND;
-            stateTsMs_ = nowMs;
-            setStatus("CAN wznowiony - szukam ECU");
-        }
+        stopTwai();
+        startProbing(nowMs);
     }
+}
+
+// Transmitting at the wrong speed on a live bus causes error frames for the whole car.
+// AUTO therefore listens first, and only transmits at a speed that is not contradicted.
+void CanObd::startProbing(uint32_t nowMs) {
+    if (confirmedBaudKbps_ != 0 && nowMs - lastFrameMs_ > BAUD_FORGET_MS &&
+        nowMs - lastFrameMs_ < 0x80000000UL) {
+        confirmedBaudKbps_ = 0;
+    }
+    if (settings_.canBaudMode == CAN_BAUD_AUTO && confirmedBaudKbps_ == 0) {
+        noisyBauds_ = 0;
+        beginListen(0, nowMs);
+        return;
+    }
+    selectProbe(nextProbe(0), nowMs);
+}
+
+void CanObd::beginListen(uint8_t idx, uint32_t nowMs) {
+    listenIdx_ = idx;
+    startTwai(LISTEN_BAUDS[idx], true);
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Nasluch CAN (%luk)", static_cast<unsigned long>(LISTEN_BAUDS[idx]));
+    setStatus(msg);
+    state_     = ST_LISTEN;
+    stateTsMs_ = nowMs;
+}
+
+uint8_t CanObd::nextProbe(uint8_t from) const {
+    for (uint8_t i = from; i < probeCount_; ++i) {
+        uint32_t baud = probes_[i].baudKbps;
+        if (settings_.canBaudMode != CAN_BAUD_AUTO) return i;
+        if (confirmedBaudKbps_ != 0) {
+            if (baud == confirmedBaudKbps_) return i;
+            continue;
+        }
+        uint8_t bit = (baud == LISTEN_BAUDS[0]) ? 1 : 2;
+        if ((noisyBauds_ & bit) == 0) return i;
+    }
+    return probeCount_;
+}
+
+void CanObd::selectProbe(uint8_t idx, uint32_t nowMs) {
+    if (idx >= probeCount_) {
+        beginListen(0, nowMs); // Traffic present but speed not recognised: keep listening
+        return;
+    }
+    probeIdx_        = idx;
+    probeAttempts_   = 0;
+    currentExtended_ = probes_[idx].extended;
+    uint32_t baud    = probes_[idx].baudKbps;
+    if (!driverInstalled_ || listenOnly_ || baud != currentBaudKbps_) {
+        startTwai(baud);
+        currentBaudKbps_ = baud;
+    }
+    char msg[48];
+    snprintf(msg, sizeof(msg), "Szukam ECU (%luk %s)",
+             static_cast<unsigned long>(currentBaudKbps_),
+             currentExtended_ ? "29b" : "11b");
+    setStatus(msg);
+    state_     = ST_PROBE_SEND;
+    stateTsMs_ = nowMs;
 }
 
 void CanObd::buildPollSchedule() {
@@ -574,9 +671,58 @@ void CanObd::update(uint32_t nowMs) {
         return obd::ISOTP_IGNORED;
     };
 
+    auto sendService = [&](uint8_t service) {
+        isotp_.reset(data_.primaryEcuId);
+        dtcTimeoutMs_ = DTC_REPLY_MS;
+        stateTsMs_    = nowMs;
+        sendFrame(obd::buildServiceRequest(service, currentExtended_, useDirectPcm11_));
+    };
+
+    enum WaitResult : uint8_t { W_WAITING, W_POSITIVE, W_REFUSED, W_FAILED };
+    auto waitService = [&](uint8_t service) -> WaitResult {
+        obd::IsoTpResult res = pumpIsoTp();
+        if (res == obd::ISOTP_ERROR) return W_FAILED;
+        if (res == obd::ISOTP_COMPLETE) {
+            obd::ServiceReply reply = obd::classifyServiceReply(isotp_.payload(), isotp_.length(), service);
+            if (reply != obd::SVC_UNRELATED) lastValidRxMs_ = nowMs;
+            if (reply == obd::SVC_POSITIVE) return W_POSITIVE;
+            if (reply == obd::SVC_REFUSED) return W_REFUSED;
+            if (reply == obd::SVC_PENDING) {
+                dtcTimeoutMs_ = DTC_PENDING_MS;
+                stateTsMs_    = nowMs;
+            }
+            isotp_.reset(data_.primaryEcuId);
+        }
+        return (nowMs - stateTsMs_ >= dtcTimeoutMs_) ? W_FAILED : W_WAITING;
+    };
+
     switch (state_) {
+        case ST_LISTEN: {
+            obd::CanFrame rx{};
+            for (int i = 0; i < 16 && readFrame(rx); ++i) {}
+            if (confirmedBaudKbps_ != 0) {
+                selectProbe(nextProbe(0), nowMs);
+                return;
+            }
+            if (nowMs - stateTsMs_ < LISTEN_MS) return;
+
+            twai_status_info_t info{};
+            if (driverInstalled_ && twai_get_status_info(&info) == ESP_OK && info.bus_error_count > 0) {
+                noisyBauds_ |= static_cast<uint8_t>(1U << listenIdx_);
+            }
+            if (listenIdx_ == 0) {
+                beginListen(1, nowMs);
+            } else if (nextProbe(0) < probeCount_) {
+                selectProbe(nextProbe(0), nowMs);
+            } else {
+                startProbing(nowMs);
+            }
+            break;
+        }
+
         case ST_PROBE_SEND: {
             if (nowMs - stateTsMs_ < 120) return;
+            if (!driverInstalled_) startTwai(currentBaudKbps_);
             obd::CanFrame req = (!currentExtended_ && (probeAttempts_ % 2 == 0))
                                     ? obd::buildPcmMode01Request(obd::PID_SUPPORTED_00)
                                     : obd::buildMode01Request(obd::PID_SUPPORTED_00, currentExtended_);
@@ -619,19 +765,13 @@ void CanObd::update(uint32_t nowMs) {
             if (nowMs - stateTsMs_ >= 240) {
                 probeAttempts_++;
                 if (probeAttempts_ >= 2) {
-                    probeAttempts_ = 0;
-                    probeIdx_      = (probeIdx_ + 1) % probeCount_;
-                    uint32_t nextBaud = probes_[probeIdx_].baudKbps;
-                    bool nextExt      = probes_[probeIdx_].extended;
-                    if (nextBaud != currentBaudKbps_) {
-                        startTwai(nextBaud);
+                    uint8_t next = nextProbe(probeIdx_ + 1);
+                    if (next < probeCount_) {
+                        selectProbe(next, nowMs);
+                    } else {
+                        startProbing(nowMs);
                     }
-                    currentExtended_ = nextExt;
-                    char msg[48];
-                    snprintf(msg, sizeof(msg), "Szukam ECU (%luk %s)",
-                             static_cast<unsigned long>(currentBaudKbps_),
-                             currentExtended_ ? "29b" : "11b");
-                    setStatus(msg);
+                    return;
                 }
                 state_     = ST_PROBE_SEND;
                 stateTsMs_ = nowMs;
@@ -762,13 +902,10 @@ void CanObd::update(uint32_t nowMs) {
             if (nowMs - stateTsMs_ >= toMs) {
                 consecutiveTimeouts_++;
                 if (nowMs - lastValidRxMs_ > 3500 || consecutiveTimeouts_ > 24) {
-                    data_.ecuConnected = false;
-                    data_.primaryEcuId = 0;
-                    useDirectPcm11_    = false;
-                    setStatus("Brak odpowiedzi ECU - szukam...");
-                    state_         = ST_PROBE_SEND;
-                    probeAttempts_ = 0;
-                    stateTsMs_     = nowMs;
+                    clearLiveData();
+                    consecutiveTimeouts_ = 0;
+                    failDtc("Przerwano: utracono polaczenie z ECU");
+                    startProbing(nowMs);
                     return;
                 }
                 state_     = ST_POLL_SEND;
@@ -778,98 +915,84 @@ void CanObd::update(uint32_t nowMs) {
         }
 
         case ST_DTC_M03_SEND: {
-            isotp_.reset(data_.primaryEcuId);
             dtc_.storedCount  = 0;
             dtc_.pendingCount = 0;
-            sendFrame(obd::buildServiceRequest(0x03, currentExtended_, useDirectPcm11_));
-            state_     = ST_DTC_M03_WAIT;
-            stateTsMs_ = nowMs;
+            dtc_.storedOk     = false;
+            dtc_.pendingOk    = false;
+            sendService(0x03);
+            state_ = ST_DTC_M03_WAIT;
             break;
         }
 
         case ST_DTC_M03_WAIT: {
-            obd::IsoTpResult res = pumpIsoTp();
-            if (res == obd::ISOTP_COMPLETE) {
+            WaitResult res = waitService(0x03);
+            if (res == W_WAITING) return;
+            if (res == W_POSITIVE) {
                 dtc_.storedCount = static_cast<uint8_t>(
                     obd::parseDtcPayload(isotp_.payload(), isotp_.length(), 0x43, dtc_.stored, obd::MAX_DTCS));
-                lastValidRxMs_ = nowMs;
-                state_         = ST_DTC_M07_SEND;
-                stateTsMs_     = nowMs;
-                return;
+                dtc_.storedOk = true;
             }
-            if (res == obd::ISOTP_ERROR || (nowMs - stateTsMs_ >= 450)) {
-                // Still try Mode 07 pending DTCs even if Mode 03 timed out
-                state_     = ST_DTC_M07_SEND;
-                stateTsMs_ = nowMs;
-            }
+            // Still try Mode 07 pending DTCs even if Mode 03 failed
+            state_     = ST_DTC_M07_SEND;
+            stateTsMs_ = nowMs;
             break;
         }
 
         case ST_DTC_M07_SEND: {
-            isotp_.reset(data_.primaryEcuId);
-            sendFrame(obd::buildServiceRequest(0x07, currentExtended_, useDirectPcm11_));
-            state_     = ST_DTC_M07_WAIT;
-            stateTsMs_ = nowMs;
+            sendService(0x07);
+            state_ = ST_DTC_M07_WAIT;
             break;
         }
 
         case ST_DTC_M07_WAIT: {
-            obd::IsoTpResult res = pumpIsoTp();
-            if (res == obd::ISOTP_COMPLETE) {
+            WaitResult res = waitService(0x07);
+            if (res == W_WAITING) return;
+            if (res == W_POSITIVE) {
                 dtc_.pendingCount = static_cast<uint8_t>(
                     obd::parseDtcPayload(isotp_.payload(), isotp_.length(), 0x47, dtc_.pending, obd::MAX_DTCS));
-                lastValidRxMs_ = nowMs;
-                dtc_.busy      = false;
-                dtc_.hasResult = true;
-                char msg[64];
+                dtc_.pendingOk = true;
+            }
+            dtc_.busy      = false;
+            dtc_.hasResult = true;
+            char msg[64];
+            if (dtc_.storedOk && dtc_.pendingOk) {
                 snprintf(msg, sizeof(msg), "Odczytano: %u zapisanych, %u oczekujacych",
                          static_cast<unsigned>(dtc_.storedCount),
                          static_cast<unsigned>(dtc_.pendingCount));
-                setDtcMessage(msg);
-                state_     = ST_POLL_SEND;
-                stateTsMs_ = nowMs;
-                return;
+            } else {
+                snprintf(msg, sizeof(msg), "ODCZYT NIEPELNY: Mode 03 %s, Mode 07 %s",
+                         dtc_.storedOk ? "OK" : "brak", dtc_.pendingOk ? "OK" : "brak");
             }
-            if (res == obd::ISOTP_ERROR || (nowMs - stateTsMs_ >= 450)) {
-                dtc_.busy      = false;
-                dtc_.hasResult = true;
-                char msg[64];
-                snprintf(msg, sizeof(msg), "Zakonczono: %u zapisanych (Mode 07 brak odp.)",
-                         static_cast<unsigned>(dtc_.storedCount));
-                setDtcMessage(msg);
-                state_     = ST_POLL_SEND;
-                stateTsMs_ = nowMs;
-            }
-            break;
-        }
-
-        case ST_DTC_CLR_SEND: {
-            isotp_.reset(data_.primaryEcuId);
-            sendFrame(obd::buildServiceRequest(0x04, currentExtended_, useDirectPcm11_));
-            state_     = ST_DTC_CLR_WAIT;
+            setDtcMessage(msg);
+            state_     = ST_POLL_SEND;
             stateTsMs_ = nowMs;
             break;
         }
 
+        case ST_DTC_CLR_SEND: {
+            sendService(0x04);
+            state_ = ST_DTC_CLR_WAIT;
+            break;
+        }
+
         case ST_DTC_CLR_WAIT: {
-            obd::IsoTpResult res = pumpIsoTp();
-            if (res == obd::ISOTP_COMPLETE && isotp_.length() >= 1 && isotp_.payload()[0] == 0x44) {
+            WaitResult res = waitService(0x04);
+            if (res == W_WAITING) return;
+            dtc_.busy = false;
+            if (res == W_POSITIVE) {
                 dtc_.storedCount  = 0;
                 dtc_.pendingCount = 0;
-                dtc_.busy         = false;
+                dtc_.storedOk     = true;
+                dtc_.pendingOk    = true;
                 dtc_.hasResult    = true;
-                lastValidRxMs_    = nowMs;
                 setDtcMessage("Bledy DTC skasowane (ECU potwierdzilo 0x44)");
-                state_     = ST_POLL_SEND;
-                stateTsMs_ = nowMs;
-                return;
-            }
-            if (nowMs - stateTsMs_ >= 500) {
-                dtc_.busy = false;
+            } else if (res == W_REFUSED) {
+                setDtcMessage("ECU odmowilo kasowania (zgas silnik, zostaw zaplon)");
+            } else {
                 setDtcMessage("Brak potwierdzenia kasowania (sprawdz zaplon)");
-                state_     = ST_POLL_SEND;
-                stateTsMs_ = nowMs;
             }
+            state_     = ST_POLL_SEND;
+            stateTsMs_ = nowMs;
             break;
         }
 
