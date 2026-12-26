@@ -21,7 +21,8 @@ class DisplayUi {
 public:
     DisplayUi();
 
-    void begin();
+    void begin(bool flip180 = false);
+    void applyRotation(bool flip180);
     void setPage(UiPage page);
     void nextPage();
     UiPage page() const { return page_; }
@@ -48,6 +49,7 @@ private:
 
     M5Canvas canvas_;
     bool canvasReady_;
+    uint8_t baseRotation_;
     UiPage page_;
     uint32_t lastDrawMs_;
     uint32_t lastBeepMs_;

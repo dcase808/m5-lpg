@@ -51,6 +51,7 @@ bool SettingsStore::load(AppSettings& s) {
     s.logIntervalMs    = prefs.getUShort("log_ms", 200);
     s.autoLog          = prefs.getBool("auto_log", true);
     s.buzzerAlert      = prefs.getBool("buz_alrt", false);
+    s.flipScreen180    = prefs.getBool("flip180", false);
 
     prefs.end();
     clamp(s);
@@ -76,6 +77,7 @@ bool SettingsStore::save(const AppSettings& raw) {
     prefs.putUShort("log_ms", s.logIntervalMs);
     prefs.putBool("auto_log", s.autoLog);
     prefs.putBool("buz_alrt", s.buzzerAlert);
+    prefs.putBool("flip180", s.flipScreen180);
 
     prefs.end();
     return true;

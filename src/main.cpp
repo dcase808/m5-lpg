@@ -128,6 +128,14 @@ static void handleKeyboard() {
                 break;
             }
 
+            case 'o': {
+                gSettings.flipScreen180 = !gSettings.flipScreen180;
+                SettingsStore::save(gSettings);
+                gUi.applyRotation(gSettings.flipScreen180);
+                gUi.showToast(gSettings.flipScreen180 ? "Ekran: obroc. 180" : "Ekran: normalny");
+                break;
+            }
+
             default:
                 break;
         }
@@ -141,7 +149,7 @@ void setup() {
 
     SettingsStore::load(gSettings);
 
-    gUi.begin();
+    gUi.begin(gSettings.flipScreen180);
     gUi.showToast("M5 FuelTrim 3.6 ERB");
 
     gLogger.begin();

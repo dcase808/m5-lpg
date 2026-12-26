@@ -28,6 +28,7 @@ static constexpr uint16_t COL_PB      = 0xECA0; // Amber
 DisplayUi::DisplayUi()
     : canvas_(&M5Cardputer.Display),
       canvasReady_(false),
+      baseRotation_(0),
       page_(PAGE_LIVE),
       lastDrawMs_(0),
       lastBeepMs_(0),
@@ -35,14 +36,27 @@ DisplayUi::DisplayUi()
     toastText_[0] = '\0';
 }
 
-void DisplayUi::begin() {
-    M5Cardputer.Display.setRotation(1);
+void DisplayUi::begin(bool flip180) {
+    // Auto-detect landscape base rotation across M5GFX 0.2.x (portrait start) and 0.3.x+ (offset_rotation=1)
+    if (M5Cardputer.Display.width() < M5Cardputer.Display.height()) {
+        baseRotation_ = (M5Cardputer.Display.getRotation() + 1) & 3;
+    } else {
+        baseRotation_ = M5Cardputer.Display.getRotation() & 3;
+    }
+    applyRotation(flip180);
+
     M5Cardputer.Display.setBrightness(200);
     canvas_.setColorDepth(8); // 32 KB sprite in SRAM (zero PSRAM needed, flicker-free)
     canvasReady_ = (canvas_.createSprite(SCREEN_W, SCREEN_H) != nullptr);
     if (!canvasReady_) {
         M5Cardputer.Display.fillScreen(COL_BG);
     }
+}
+
+void DisplayUi::applyRotation(bool flip180) {
+    uint8_t rot = (baseRotation_ + (flip180 ? 2 : 0)) & 3;
+    M5Cardputer.Display.setRotation(rot);
+    lastDrawMs_ = 0;
 }
 
 void DisplayUi::setPage(UiPage page) {
@@ -385,7 +399,7 @@ void DisplayUi::drawPageCanHelp(const AppSettings& settings, const CanObd& obd) 
     canvas_.setCursor(4, 107);
     canvas_.print("[B] CAN Baud      [S] Zamien TX/RX");
     canvas_.setCursor(4, 118);
-    canvas_.print("[W] WiFi On/Off   [M] Buzzer alarm");
+    canvas_.print("[W] WiFi  [M] Buzzer  [O] Obrot180");
 }
 
 void DisplayUi::drawToast(uint32_t nowMs) {

@@ -107,6 +107,7 @@ Nazwa sieci i adres są zawsze widoczne na **3. ekranie Cardputera** (klawisz `3
 | `S` | Zamiana pinów CAN TX/RX (`G2/G1` ↔ `G1/G2`) |
 | `W` | Włącz / Wyłącz WiFi AP |
 | `M` | Włącz / Wyłącz alarm dźwiękowy (buzzer) przy mocnym ubogo |
+| `O` | Obrót ekranu o 180° (np. montaż do góry nogami) |
 
 ---
 
