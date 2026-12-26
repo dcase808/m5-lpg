@@ -73,7 +73,7 @@ canvas{width:100%;height:175px;background:#080d16;border-radius:10px;border:1px 
 .hm-tabs button{padding:6px 8px;border-radius:8px;border:1px solid var(--bd);background:var(--card2);color:var(--mut);font-size:11px;font-weight:800;cursor:pointer}
 .hm-tabs button.act{background:#2563eb;border-color:#60a5fa;color:#fff}
 .tbl-wrap{overflow-x:auto}
-table.hm{width:100%;border-collapse:collapse;font-size:12px;text-align:center}
+table.hm{width:100%;min-width:560px;border-collapse:collapse;font-size:12px;text-align:center}
 table.hm th,table.hm td{border:1px solid var(--bd);padding:6px 3px}
 table.hm th{background:var(--card2);color:var(--mut);font-weight:700;font-size:11px}
 table.hm td .n{display:block;font-size:9px;opacity:.8;font-weight:500}
@@ -350,8 +350,10 @@ nav.bnav button.act{color:#60a5fa;border-top:2px solid #3b82f6}
 </nav>
 
 <script>
-const RPM_LABELS=['<1000','1000-1800','1800-2600','2600-3500','3500-4500','>4500'];
-const MAP_LABELS=['<0.30','0.30-0.45','0.45-0.60','0.60-0.75','0.75-0.90','>0.90'];
+// Same grid points as the STAG map; keep in sync with HEATMAP_* in fuel_trim.h
+const RPM_BINS=12,MAP_BINS=10;
+const RPM_LABELS=Array.from({length:RPM_BINS},(_,i)=>String((i+1)*500));
+const MAP_LABELS=Array.from({length:MAP_BINS},(_,i)=>((i+1)/10).toFixed(1));
 const MIN_RELIABLE_SAMPLES=15;
 
 let S={
@@ -526,16 +528,16 @@ function drawChart(canvasId,pts){
 // ============================================================================
 
 function deriveAllViews(lpgRaw,pbRaw){
-  // lpgRaw / pbRaw: 6x6 of {b1, n1, b2, n2}
-  const map6=fn=>Array.from({length:6},(_,r)=>Array.from({length:6},(_,c)=>fn(lpgRaw[r][c],pbRaw[r][c],r,c)));
-  const lpg1=map6(L=>({v:L.n1?L.b1:null,n:L.n1}));
-  const lpg2=map6(L=>({v:L.n2?L.b2:null,n:L.n2}));
-  const pb1 =map6((_,P)=>({v:P.n1?P.b1:null,n:P.n1}));
-  const pb2 =map6((_,P)=>({v:P.n2?P.b2:null,n:P.n2}));
-  const lpg_pb1=map6((L,P)=>{const n=Math.min(L.n1,P.n1);return {v:n?(L.b1-P.b1):null,n};});
-  const lpg_pb2=map6((L,P)=>{const n=Math.min(L.n2,P.n2);return {v:n?(L.b2-P.b2):null,n};});
-  const diff=map6(L=>{const n=Math.min(L.n1,L.n2);return {v:n?(L.b1-L.b2):null,n};});
-  const diff_pb=map6((L,P)=>{
+  // lpgRaw / pbRaw: RPM_BINS x MAP_BINS of {b1, n1, b2, n2}
+  const mapGrid=fn=>Array.from({length:RPM_BINS},(_,r)=>Array.from({length:MAP_BINS},(_,c)=>fn(lpgRaw[r][c],pbRaw[r][c],r,c)));
+  const lpg1=mapGrid(L=>({v:L.n1?L.b1:null,n:L.n1}));
+  const lpg2=mapGrid(L=>({v:L.n2?L.b2:null,n:L.n2}));
+  const pb1 =mapGrid((_,P)=>({v:P.n1?P.b1:null,n:P.n1}));
+  const pb2 =mapGrid((_,P)=>({v:P.n2?P.b2:null,n:P.n2}));
+  const lpg_pb1=mapGrid((L,P)=>{const n=Math.min(L.n1,P.n1);return {v:n?(L.b1-P.b1):null,n};});
+  const lpg_pb2=mapGrid((L,P)=>{const n=Math.min(L.n2,P.n2);return {v:n?(L.b2-P.b2):null,n};});
+  const diff=mapGrid(L=>{const n=Math.min(L.n1,L.n2);return {v:n?(L.b1-L.b2):null,n};});
+  const diff_pb=mapGrid((L,P)=>{
     const n=Math.min(L.n1,L.n2,P.n1,P.n2);
     return {v:n?((L.b1-P.b1)-(L.b2-P.b2)):null,n};
   });
@@ -547,9 +549,9 @@ function renderHeatmap(containerId,grid,isDiff){
   let h='<table class="hm"><thead><tr><th>RPM \\ MAP [bar]</th>';
   MAP_LABELS.forEach(m=>h+='<th>'+m+'</th>');
   h+='</tr></thead><tbody>';
-  for(let r=0;r<6;r++){
+  for(let r=RPM_BINS-1;r>=0;r--){ // Highest RPM on top, like in STAG
     h+='<tr><th>'+RPM_LABELS[r]+'</th>';
-    for(let c=0;c<6;c++){
+    for(let c=0;c<MAP_BINS;c++){
       const cell=grid[r][c];
       if(!cell||cell.n===0){
         h+='<td style="color:#475569">--</td>';
@@ -574,8 +576,8 @@ function buildStagSummaryHtml(views,activeView){
   // Compute weighted bank balance (B2 - B1 -> positive means Bank 2 is leaner than Bank 1 -> add % to Bank 2)
   let sumDiff=0,wDiff=0,sumAdjDiff=0,wAdj=0;
   const worst=[];
-  for(let r=0;r<6;r++){
-    for(let c=0;c<6;c++){
+  for(let r=0;r<RPM_BINS;r++){
+    for(let c=0;c<MAP_BINS;c++){
       const d=views.diff[r][c];
       if(d.n>=5&&d.v!==null){sumDiff+=(-d.v)*d.n;wDiff+=d.n;}
       const dp=views.diff_pb[r][c];
@@ -614,7 +616,7 @@ function renderLiveMap(){
   const views=deriveAllViews(liveApiToRaw(S.hmData.lpg),liveApiToRaw(S.hmData.pb));
   const isDiff=(S.hmView==='diff'||S.hmView==='diff_pb');
   const cov=renderHeatmap('liveHmBox',views[S.hmView],isDiff);
-  $('liveCov').textContent='Pewne (>=15): '+cov.reliable+'/36';
+  $('liveCov').textContent='Pewne (>=15): '+cov.reliable+'/'+(RPM_BINS*MAP_BINS);
   const f=S.hmData.flt||{acc:0,ol:0,dfco:0,cold:0,tr:0};
   $('liveFltBar').innerHTML='<span>Przyjeto: <strong>'+f.acc+'</strong></span><span>Odrzucono: OL='+f.ol+' | Ham.siln='+f.dfco+' | Zimny='+f.cold+' | Przejsc='+f.tr+'</span>';
   const sumHtml=buildStagSummaryHtml(views,S.hmView);
@@ -650,10 +652,10 @@ function formatStagMapCsv(title,views){
   out+='# (-) = BOGATO -> w STAG 300-6 QMAX+ obniz mnoznik/mape 3D o tyle %\n';
   out+='# Uwaga: komorki oznaczone * maja mniej niz '+MIN_RELIABLE_SAMPLES+' probek\n\n';
   const emit=(label,g)=>{
-    out+=label+'\nRPM\\MAP_bar;'+MAP_LABELS.join(';')+'\n';
-    for(let r=0;r<6;r++){
+    out+=label+'\nRPM\\MAP_bar;'+MAP_LABELS.map(m=>m.replace('.',',')).join(';')+'\n';
+    for(let r=RPM_BINS-1;r>=0;r--){
       const vals=[];
-      for(let c=0;c<6;c++){
+      for(let c=0;c<MAP_BINS;c++){
         const cell=g[r][c];
         vals.push(cell&&cell.n>0?((cell.v>0?'+':'')+cell.v.toFixed(1)+'% (n='+cell.n+(cell.n<MIN_RELIABLE_SAMPLES?'*':'')+')'):'');
       }
@@ -721,8 +723,9 @@ async function delFile(name){
   loadFiles();
 }
 
-function rpmBin(rpm){if(rpm<1000)return 0;if(rpm<1800)return 1;if(rpm<2600)return 2;if(rpm<3500)return 3;if(rpm<4500)return 4;return 5;}
-function mapBin(kpa){if(kpa<30)return 0;if(kpa<45)return 1;if(kpa<60)return 2;if(kpa<75)return 3;if(kpa<90)return 4;return 5;}
+function nearestBin(v,step,bins){return Math.max(0,Math.min(bins-1,Math.floor(v/step+0.5)-1));}
+function rpmBin(rpm){return nearestBin(rpm,500,RPM_BINS);}
+function mapBin(kpa){return nearestBin(kpa,10,MAP_BINS);}
 
 function parseDriveCsv(text){
   const lines=text.trim().split(/\r?\n/);
@@ -836,7 +839,7 @@ function accumulateRowsIntoGrid(rows,grid,opts,forcedFuel,metrics){
 }
 
 function computeAnalysis(lpgRows,pbRows,stagFilter,minEct){
-  const mk=()=>Array.from({length:6},()=>Array.from({length:6},()=>({s1:0,n1:0,s2:0,n2:0})));
+  const mk=()=>Array.from({length:RPM_BINS},()=>Array.from({length:MAP_BINS},()=>({s1:0,n1:0,s2:0,n2:0})));
   const grids={lpg:mk(),pb:mk()};
   const mkFuel=()=>({rich:0,ok:0,lean:0,sum1:0,n1:0,sum2:0,n2:0,maxImb:0,minWotO2:null});
   const metrics={chartPts:[],fuel:{LPG:mkFuel(),PB:mkFuel()},
@@ -928,7 +931,7 @@ function renderAnalysis(){
   const f=a.flt;
   const isDiff=(S.anaHm==='diff'||S.anaHm==='diff_pb');
   const cov=renderHeatmap('anaHmBox',a.views[S.anaHm],isDiff);
-  $('anaFltBar').innerHTML='<span>Przyjeto: <strong>'+f.acc+'</strong> (Pewne komorki: '+cov.reliable+'/36)</span>'
+  $('anaFltBar').innerHTML='<span>Przyjeto: <strong>'+f.acc+'</strong> (Pewne komorki: '+cov.reliable+'/'+(RPM_BINS*MAP_BINS)+')</span>'
     +'<span>Odrzucono: OL='+f.ol+' | Ham.siln='+f.dfco+' | Zimny='+f.cold+' | Przejsc='+f.tr+'</span>';
   const fuelName=a.lpg.n?'LPG':'PB',k=a.lpg.n?a.lpg:a.pb;
   const pct=x=>k.total?Math.round(x*100/k.total)+'%':'--';

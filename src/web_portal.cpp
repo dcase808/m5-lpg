@@ -300,7 +300,7 @@ void WebPortal::handleHeatmap() {
     };
 
     String j;
-    j.reserve(2600);
+    j.reserve(6500);
     j += "{\"lpg\":";
     appendMap(j, st.lpgMap);
     j += ",\"pb\":";

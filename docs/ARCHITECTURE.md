@@ -7,7 +7,7 @@
 | `src/main.cpp` | Loop, keyboard, `serviceTelemetry()` (CAN + logging + screen) |
 | `src/can_obd.cpp` | TWAI driver, state machine: listen, ECU probing, PID polling, DTC, DEMO simulation |
 | `src/obd_protocol.cpp` | Pure: frames, PID decoding, ISO-TP, DTC codes and descriptions |
-| `src/fuel_trim.cpp` | Pure: mixture assessment, sample filters, 6x6 map, CSV row, filenames |
+| `src/fuel_trim.cpp` | Pure: mixture assessment, sample filters, 12x10 map, CSV row, filenames |
 | `include/auto_log.h` | Pure: when auto-logging starts and stops |
 | `src/data_logger.cpp` | SD / LittleFS, CSV sessions, time, chart history, live stats |
 | `src/web_portal.cpp` | WiFi AP, captive portal, `/api/*` |
@@ -44,6 +44,9 @@ Everything runs in one thread. A long operation in an HTTP handler stops samplin
 
 **DEMO**
 - Separate stats and `demo_*.csv` files, manual logging only. Nothing from DEMO may reach real data.
+
+**Map grid**
+- Grid points match the STAG map: 500-6000 RPM every 500, 0.1-1.0 bar every 0.1 (every 2nd STAG column, on the user's request). A sample goes to the nearest point. Defined in `fuel_trim.h` and `web_ui.h`; both must match.
 
 **Browser analysis**
 - Averages are computed separately for PB (petrol) and LPG. An empty or failed file clears the previous result.

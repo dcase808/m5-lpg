@@ -251,22 +251,19 @@ void SessionStats::reset() {
     memset(pbMap, 0, sizeof(pbMap));
 }
 
+static int nearestBin(float value, float step, size_t bins) {
+    int idx = static_cast<int>(floorf(value / step + 0.5f)) - 1;
+    if (idx < 0) return 0;
+    if (idx >= static_cast<int>(bins)) return static_cast<int>(bins) - 1;
+    return idx;
+}
+
 int SessionStats::rpmToBin(float rpm) {
-    if (rpm < 1000.0f) return 0;
-    if (rpm < 1800.0f) return 1;
-    if (rpm < 2600.0f) return 2;
-    if (rpm < 3500.0f) return 3;
-    if (rpm < 4500.0f) return 4;
-    return 5;
+    return nearestBin(rpm, 500.0f, HEATMAP_RPM_BINS);
 }
 
 int SessionStats::mapKpaToBin(float mapKpa) {
-    if (mapKpa < 30.0f) return 0; // < 0.30 bar
-    if (mapKpa < 45.0f) return 1; // 0.30 - 0.45 bar
-    if (mapKpa < 60.0f) return 2; // 0.45 - 0.60 bar
-    if (mapKpa < 75.0f) return 3; // 0.60 - 0.75 bar
-    if (mapKpa < 90.0f) return 4; // 0.75 - 0.90 bar
-    return 5;                     // > 0.90 bar
+    return nearestBin(mapKpa, 10.0f, HEATMAP_MAP_BINS);
 }
 
 SampleFilterResult SessionStats::addSample(uint32_t nowMs,

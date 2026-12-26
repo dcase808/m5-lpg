@@ -192,13 +192,13 @@ static void testStrictOpenLoopDfcoColdTransientFilters() {
 
     // Verify dual-bank PB map accumulation works alongside LPG map
     d.fuelMode = fuel::FUEL_PB;
-    d.rpm = 2200.0f; d.mapKpa = 55.0f; // bin [2][2]
+    d.rpm = 2200.0f; d.mapKpa = 55.0f; // nearest grid point: 2000 RPM / 0.6 bar
     d.stft1 = 0.5f; d.ltft1 = 0.5f;    // PB B1 = +1.0%
     d.stft2 = 1.0f; d.ltft2 = 1.5f;    // PB B2 = +2.5%
     // Wait >2.5s so jump from idle MAP doesn't trigger transient check
     assert(st.addSample(14000, d, m, true, 80) == fuel::FILT_ACCEPTED);
-    assert(st.pbMap[2][2].samplesB1 == 1 && approx(st.pbMap[2][2].avgB1(), 1.0f));
-    assert(st.pbMap[2][2].samplesB2 == 1 && approx(st.pbMap[2][2].avgB2(), 2.5f));
+    assert(st.pbMap[3][5].samplesB1 == 1 && approx(st.pbMap[3][5].avgB1(), 1.0f));
+    assert(st.pbMap[3][5].samplesB2 == 1 && approx(st.pbMap[3][5].avgB2(), 2.5f));
 }
 
 static void testCsvAndFilename() {
@@ -223,6 +223,14 @@ static void testCsvAndFilename() {
     assert(fuel::sanitizeLogFilename("jazda_20261226_193500.csv", clean, sizeof(clean)));
     assert(!fuel::sanitizeLogFilename("../evil.csv", clean, sizeof(clean)));
     assert(!fuel::sanitizeLogFilename("jazda.txt", clean, sizeof(clean)));
+}
+
+static void testMapGrid() {
+    using S = fuel::SessionStats;
+    assert(S::rpmToBin(450) == 0 && S::rpmToBin(700) == 0 && S::rpmToBin(750) == 1);
+    assert(S::rpmToBin(2130) == 3 && S::rpmToBin(6000) == 11 && S::rpmToBin(7000) == 11);
+    assert(S::mapKpaToBin(5) == 0 && S::mapKpaToBin(34) == 2 && S::mapKpaToBin(35) == 3);
+    assert(S::mapKpaToBin(43) == 3 && S::mapKpaToBin(100) == 9 && S::mapKpaToBin(110) == 9);
 }
 
 static void testAutoLog() {
@@ -293,6 +301,7 @@ static void testServiceReply() {
 }
 
 int main() {
+    testMapGrid();
     testAutoLog();
     testLogHelpers();
     testServiceReply();

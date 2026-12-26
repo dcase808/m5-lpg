@@ -163,11 +163,12 @@ private:
 };
 
 // ============================================================================
-// STAG 300-6 QMAX PLUS 3D Map Statistics: 6 RPM x 6 MAP (bar) for Bank 1 & 2
+// STAG 300-6 QMAX PLUS 3D Map Statistics: 12 RPM x 10 MAP (bar) for Bank 1 & 2
 // ============================================================================
 
-constexpr size_t HEATMAP_RPM_BINS = 6; // <1000, 1000-1800, 1800-2600, 2600-3500, 3500-4500, >4500
-constexpr size_t HEATMAP_MAP_BINS = 6; // <0.30, 0.30-0.45, 0.45-0.60, 0.60-0.75, 0.75-0.90, >0.90 bar
+// Same grid points as the STAG map (every 2nd MAP column); a sample goes to the nearest point.
+constexpr size_t HEATMAP_RPM_BINS = 12; // 500, 1000 ... 6000 RPM
+constexpr size_t HEATMAP_MAP_BINS = 10; // 0.1, 0.2 ... 1.0 bar
 
 struct HeatmapCell {
     float sumBank1;
